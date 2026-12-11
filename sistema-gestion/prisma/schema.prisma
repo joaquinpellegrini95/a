@@ -1,0 +1,251 @@
+// Esquema de base de datos — Etapa 1 (Base)
+// Las tablas de ventas, caja, compras y cuentas corrientes se agregan en las etapas 2 y 3.
+// Montos: Decimal(14,2). Cantidades: Decimal(14,3) (permite kg, metros y litros).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  ADMINISTRADOR
+  ENCARGADO
+  VENDEDOR
+}
+
+enum UnidadMedida {
+  UNIDAD
+  KG
+  METRO
+  LITRO
+}
+
+enum CondicionIva {
+  RESPONSABLE_INSCRIPTO
+  MONOTRIBUTO
+  EXENTO
+  CONSUMIDOR_FINAL
+}
+
+enum TipoListaPrecio {
+  MARGEN // precio = costo + margen %
+  FIJO // precio cargado a mano por producto
+}
+
+enum TipoMedioPago {
+  EFECTIVO
+  DEBITO
+  CREDITO
+  TRANSFERENCIA
+  QR
+  CUENTA_CORRIENTE
+}
+
+enum TipoMovimientoStock {
+  INICIAL
+  VENTA
+  COMPRA
+  AJUSTE
+  DEVOLUCION
+  ANULACION
+}
+
+model Usuario {
+  id            Int       @id @default(autoincrement())
+  nombre        String
+  usuario       String    @unique
+  email         String?
+  passwordHash  String
+  rol           Rol
+  activo        Boolean   @default(true)
+  ultimoAcceso  DateTime?
+  creadoEn      DateTime  @default(now())
+  actualizadoEn DateTime  @updatedAt
+
+  movimientosStock MovimientoStock[]
+  auditorias       Auditoria[]
+
+  @@map("usuarios")
+}
+
+model Categoria {
+  id            Int        @id @default(autoincrement())
+  nombre        String     @unique
+  activo        Boolean    @default(true)
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+  productos     Producto[]
+
+  @@map("categorias")
+}
+
+model Marca {
+  id            Int        @id @default(autoincrement())
+  nombre        String     @unique
+  activo        Boolean    @default(true)
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+  productos     Producto[]
+
+  @@map("marcas")
+}
+
+// La ficha completa y la cuenta corriente de proveedores llegan en la Etapa 3.
+model Proveedor {
+  id            Int          @id @default(autoincrement())
+  razonSocial   String       @unique
+  cuit          String?
+  condicionIva  CondicionIva @default(RESPONSABLE_INSCRIPTO)
+  telefono      String?
+  email         String?
+  direccion     String?
+  notas         String?
+  saldo         Decimal      @default(0) @db.Decimal(14, 2)
+  activo        Boolean      @default(true)
+  creadoEn      DateTime     @default(now())
+  actualizadoEn DateTime     @updatedAt
+  productos     Producto[]
+
+  @@map("proveedores")
+}
+
+model Producto {
+  id            Int          @id @default(autoincrement())
+  codigo        String       @unique
+  nombre        String
+  categoriaId   Int?
+  marcaId       Int?
+  proveedorId   Int?
+  unidad        UnidadMedida @default(UNIDAD)
+  alicuotaIva   Decimal      @default(21) @db.Decimal(5, 2) // 0, 10.5, 21 o 27
+  costo         Decimal      @default(0) @db.Decimal(14, 2)
+  stockActual   Decimal      @default(0) @db.Decimal(14, 3)
+  stockMinimo   Decimal      @default(0) @db.Decimal(14, 3)
+  fotoUrl       String?
+  activo        Boolean      @default(true)
+  creadoEn      DateTime     @default(now())
+  actualizadoEn DateTime     @updatedAt
+
+  categoria Categoria? @relation(fields: [categoriaId], references: [id])
+  marca     Marca?     @relation(fields: [marcaId], references: [id])
+  proveedor Proveedor? @relation(fields: [proveedorId], references: [id])
+
+  codigosBarra     CodigoBarra[]
+  precios          PrecioProducto[]
+  movimientosStock MovimientoStock[]
+
+  @@index([nombre])
+  @@index([categoriaId])
+  @@index([marcaId])
+  @@index([proveedorId])
+  @@map("productos")
+}
+
+model CodigoBarra {
+  id         Int      @id @default(autoincrement())
+  codigo     String   @unique
+  productoId Int
+  creadoEn   DateTime @default(now())
+  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@index([productoId])
+  @@map("codigos_barra")
+}
+
+model ListaPrecio {
+  id            Int             @id @default(autoincrement())
+  nombre        String          @unique
+  tipo          TipoListaPrecio @default(MARGEN)
+  margen        Decimal         @default(0) @db.Decimal(7, 2) // % sobre el costo (solo tipo MARGEN)
+  esGeneral     Boolean         @default(false) // "Lista general": la que se usa por defecto
+  activo        Boolean         @default(true)
+  creadoEn      DateTime        @default(now())
+  actualizadoEn DateTime        @updatedAt
+  precios       PrecioProducto[]
+
+  @@map("listas_precios")
+}
+
+model PrecioProducto {
+  id            Int         @id @default(autoincrement())
+  productoId    Int
+  listaId       Int
+  precio        Decimal     @db.Decimal(14, 2) // IVA incluido
+  fijo          Boolean     @default(false) // true: cargado a mano, no se recalcula con el costo
+  creadoEn      DateTime    @default(now())
+  actualizadoEn DateTime    @updatedAt
+  producto      Producto    @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  lista         ListaPrecio @relation(fields: [listaId], references: [id])
+
+  @@unique([productoId, listaId])
+  @@index([listaId])
+  @@map("precios_producto")
+}
+
+model MovimientoStock {
+  id         Int                 @id @default(autoincrement())
+  productoId Int
+  tipo       TipoMovimientoStock
+  cantidad   Decimal             @db.Decimal(14, 3) // positivo suma, negativo resta
+  saldo      Decimal             @db.Decimal(14, 3) // stock resultante
+  motivo     String?
+  referencia String? // ej. "venta:123", "compra:45"
+  usuarioId  Int
+  creadoEn   DateTime            @default(now())
+
+  producto Producto @relation(fields: [productoId], references: [id])
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id])
+
+  @@index([productoId, creadoEn])
+  @@map("movimientos_stock")
+}
+
+model MedioPago {
+  id               Int           @id @default(autoincrement())
+  nombre           String        @unique
+  tipo             TipoMedioPago
+  recargoPorcentaje Decimal      @default(0) @db.Decimal(5, 2)
+  orden            Int           @default(0)
+  activo           Boolean       @default(true)
+  creadoEn         DateTime      @default(now())
+  actualizadoEn    DateTime      @updatedAt
+
+  @@map("medios_pago")
+}
+
+model Auditoria {
+  id            Int      @id @default(autoincrement())
+  usuarioId     Int?
+  accion        String
+  entidad       String
+  entidadId     String?
+  valorAnterior Json?
+  valorNuevo    Json?
+  creadoEn      DateTime @default(now())
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([entidad, entidadId])
+  @@index([creadoEn])
+  @@map("auditoria")
+}
+
+// Una sola fila (id = 1).
+model Configuracion {
+  id                      Int          @id @default(1)
+  nombreNegocio           String       @default("Mi comercio")
+  cuit                    String?
+  direccion               String?
+  telefono                String?
+  condicionIva            CondicionIva @default(MONOTRIBUTO)
+  limiteDescuentoVendedor Decimal      @default(10) @db.Decimal(5, 2)
+  permitirStockNegativo   Boolean      @default(true)
+  redondeoEfectivo        Decimal      @default(0) @db.Decimal(8, 2) // 0 = sin redondeo; ej. 10
+  puntosVenta             Json         @default("[]") // preparado para facturación ARCA
+  actualizadoEn           DateTime     @updatedAt
+
+  @@map("configuracion")
+}
