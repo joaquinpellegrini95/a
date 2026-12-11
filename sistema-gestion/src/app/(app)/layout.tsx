@@ -22,7 +22,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
     ...(puede(u.rol, "editarProductos") ? [{ href: "/proveedores", etiqueta: "Proveedores", icono: "proveedores" } as ItemNav] : []),
     { href: "/clientes", etiqueta: "Clientes", icono: "clientes" },
     ...(puede(u.rol, "cargarComprasAjustarStock") ? [{ href: "/compras", etiqueta: "Compras", icono: "compras" } as ItemNav] : []),
-    { href: "/reportes", etiqueta: "Reportes", icono: "reportes", etapa: 4 },
+    ...(u.rol === "VENDEDOR" ? [{ href: "/reportes/mis-ventas", etiqueta: "Mis ventas", icono: "reportes" } as ItemNav] : [{ href: "/reportes", etiqueta: "Reportes", icono: "reportes" } as ItemNav]),
+    ...(puede(u.rol, "verCostos") ? [{ href: "/gastos", etiqueta: "Gastos", icono: "gastos" } as ItemNav] : []),
     ...(puede(u.rol, "gestionarUsuariosYConfiguracion") ? [{ href: "/configuracion", etiqueta: "Configuración", icono: "config" } as ItemNav] : []),
     { href: "/cuenta", etiqueta: "Mi cuenta", icono: "cuenta" },
   ];

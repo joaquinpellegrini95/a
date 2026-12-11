@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { ETIQUETA_ORIGEN_CAJA } from "@/lib/etiquetas";
 import { requerirUsuario } from "@/lib/sesion";
 import { puede } from "@/lib/permisos";
 import { cajaAbiertaDe, resumenCaja } from "@/lib/caja";
@@ -68,7 +69,6 @@ export default async function PaginaCaja() {
     db.medioPago.findMany({ where: { activo: true, tipo: { not: "CUENTA_CORRIENTE" } }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] }),
   ]);
 
-  const ORIGEN: Record<string, string> = { VENTA: "Venta", ANULACION_VENTA: "Anulación de venta", DEVOLUCION: "Devolución", MANUAL: "Manual" };
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -126,7 +126,7 @@ export default async function PaginaCaja() {
               {movimientos.map((m) => (
                 <tr key={m.id}>
                   <Td>{formatoFechaHora(m.creadoEn)}</Td>
-                  <Td>{ORIGEN[m.origen]}</Td>
+                  <Td>{ETIQUETA_ORIGEN_CAJA[m.origen] ?? m.origen}</Td>
                   <Td>{m.medioPago.nombre}</Td>
                   <Td>{m.venta ? <Link className="text-marca-700 hover:underline" href={`/ventas/${m.ventaId}`}>Venta N° {String(m.venta.numero).padStart(8, "0")}</Link> : [m.categoria, m.descripcion].filter(Boolean).join(" · ")}</Td>
                   <Td className={m.tipo === "INGRESO" ? "text-right text-emerald-700" : "text-right text-red-700"}>{m.tipo === "INGRESO" ? "+" : "−"}{formatoARS(m.monto)}</Td>

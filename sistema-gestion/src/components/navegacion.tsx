@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Package, Settings, UserCircle, ShoppingCart, Landmark, Users, Truck, BarChart3, FileText, Receipt, Store, Menu } from "lucide-react";
+import { Home, Package, Settings, UserCircle, ShoppingCart, Landmark, Users, Truck, BarChart3, FileText, Receipt, Store, Menu, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface ItemNav {
   href: string;
   etiqueta: string;
-  icono: "inicio" | "productos" | "config" | "cuenta" | "ventas" | "caja" | "clientes" | "compras" | "reportes" | "historial" | "presupuestos" | "proveedores" | "mas";
+  icono: "inicio" | "productos" | "config" | "cuenta" | "ventas" | "caja" | "clientes" | "compras" | "reportes" | "historial" | "presupuestos" | "proveedores" | "gastos" | "mas";
   etapa?: number; // si está presente, el módulo todavía no está disponible
   movil?: boolean;
 }
@@ -26,6 +26,7 @@ const ICONOS = {
   historial: Receipt,
   presupuestos: FileText,
   proveedores: Store,
+  gastos: Wallet,
   mas: Menu,
 };
 

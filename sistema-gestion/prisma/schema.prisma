@@ -86,6 +86,8 @@ enum OrigenMovimientoCaja {
   ANULACION_COBRO
   PAGO_PROVEEDOR
   ANULACION_PAGO_PROVEEDOR
+  GASTO
+  ANULACION_GASTO
 }
 
 enum TipoDocumento {
@@ -98,6 +100,15 @@ enum TipoMovimientoCuenta {
   CARGO
   PAGO
   AJUSTE
+}
+
+enum CategoriaGasto {
+  ALQUILER
+  SERVICIOS
+  SUELDOS
+  IMPUESTOS
+  MERCADERIA_VARIOS
+  OTROS
 }
 
 enum EstadoCompra {
@@ -127,6 +138,8 @@ model Usuario {
   movimientosCaja  MovimientoCaja[]
   pagosClientes    PagoCliente[]              @relation("PagoClienteUsuario")
   pagosProveedores PagoProveedor[]            @relation("PagoProveedorUsuario")
+  gastos           Gasto[]                    @relation("GastoUsuario")
+  gastosAnulados   Gasto[]                    @relation("GastoAnuladoPor")
   compras          Compra[]
   movCtaCliente    CuentaCorrienteCliente[]
   movCtaProveedor  CuentaCorrienteProveedor[]
@@ -362,6 +375,7 @@ model Caja {
   devoluciones     Devolucion[]
   pagosClientes    PagoCliente[]
   pagosProveedores PagoProveedor[]
+  gastos           Gasto[]
 
   @@unique([usuarioId, abiertaFlag])
   @@index([abiertaEn])
@@ -712,4 +726,26 @@ model PagoProveedor {
 
   @@index([proveedorId])
   @@map("pagos_proveedores")
+}
+
+/// Gastos del negocio (alquiler, servicios, sueldos, impuestos...). No se borran: se anulan.
+model Gasto {
+  id              Int            @id @default(autoincrement())
+  fecha           DateTime       @db.Date
+  categoria       CategoriaGasto
+  monto           Decimal        @db.Decimal(14, 2)
+  descripcion     String
+  usuarioId       Int
+  cajaId          Int? // si salió de la caja (efectivo), en qué caja
+  anuladoEn       DateTime?
+  anuladoPorId    Int?
+  motivoAnulacion String?
+  creadoEn        DateTime       @default(now())
+
+  usuario    Usuario  @relation("GastoUsuario", fields: [usuarioId], references: [id])
+  anuladoPor Usuario? @relation("GastoAnuladoPor", fields: [anuladoPorId], references: [id])
+  caja       Caja?    @relation(fields: [cajaId], references: [id])
+
+  @@index([fecha])
+  @@map("gastos")
 }

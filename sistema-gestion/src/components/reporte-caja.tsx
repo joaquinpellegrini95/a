@@ -1,10 +1,10 @@
 import { db } from "@/lib/db";
+import { ETIQUETA_ORIGEN_CAJA } from "@/lib/etiquetas";
 import { D, formatoARS } from "@/lib/dinero";
 import { formatoFechaHora } from "@/lib/fecha";
 import { resumenCaja } from "@/lib/caja";
 import { formatoNumeroInterno } from "@/lib/numeracion";
 
-const ORIGEN: Record<string, string> = { VENTA: "Venta", ANULACION_VENTA: "Anulación", DEVOLUCION: "Devolución", MANUAL: "Manual" };
 
 /** Reporte de una caja (abierta o cerrada): esperado por medio, arqueo y movimientos. Lo usan la pantalla y la impresión. */
 export async function ReporteCaja({ cajaId }: { cajaId: number }) {
@@ -61,7 +61,7 @@ export async function ReporteCaja({ cajaId }: { cajaId: number }) {
           {movimientos.map((m) => (
             <tr key={m.id} className="border-b border-slate-100 align-top">
               <td className="py-1 pr-2">{formatoFechaHora(m.creadoEn)}</td>
-              <td className="pr-2">{ORIGEN[m.origen]}</td>
+              <td className="pr-2">{ETIQUETA_ORIGEN_CAJA[m.origen] ?? m.origen}</td>
               <td className="pr-2">{m.medioPago.nombre}</td>
               <td className="pr-2">{m.venta ? `Venta ${formatoNumeroInterno(m.venta.numero)}` : [m.categoria, m.descripcion].filter(Boolean).join(" · ")}</td>
               <td className="text-right">{m.tipo === "INGRESO" ? "+" : "−"}{formatoARS(m.monto)}</td>

@@ -7,6 +7,7 @@ import { formatoARS, formatoCantidad } from "@/lib/dinero";
 import { hoyAR, rangoDiaAR } from "@/lib/fecha";
 import { cajaAbiertaDe } from "@/lib/caja";
 import { listarDeudores, totalDeuda } from "@/lib/deudores";
+import { tablero } from "@/lib/reportes";
 
 export const metadata = { title: "Inicio" };
 
@@ -20,6 +21,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     db.venta.aggregate({ where: { estado: "CONFIRMADA", creadoEn: { gte: rango.desde, lt: rango.hasta }, ...(u.rol === "VENDEDOR" ? { usuarioId: u.id } : {}) }, _sum: { total: true }, _count: true }),
   ]);
   const deudores = puede(u.rol, "editarProductos") ? await listarDeudores() : null;
+  const t = puede(u.rol, "verCostos") ? await tablero() : null;
   const [productos, bajoStock, usuarios] = await Promise.all([
     db.producto.count({ where: { activo: true } }),
     db.$queryRaw<{ id: number; codigo: string; nombre: string; stockActual: string; stockMinimo: string }[]>`
@@ -50,6 +52,29 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           <p className="text-3xl font-bold">{formatoARS(ventasHoy._sum.total ?? 0)}</p>
           <p className="text-sm text-slate-600">{ventasHoy._count} {ventasHoy._count === 1 ? "venta" : "ventas"} · <Link href="/ventas" className="text-marca-700 hover:underline">ver detalle</Link></p>
         </Tarjeta>
+        {t && (
+          <>
+            <Tarjeta titulo="Ventas del mes">
+              <p className="text-3xl font-bold">{formatoARS(t.mes.neto)}</p>
+              <p className="text-sm text-slate-600">
+                {t.mes.cantidad} {t.mes.cantidad === 1 ? "venta" : "ventas"} · ticket promedio {formatoARS(t.ticketPromedioMes)}
+              </p>
+              <p className="mt-1 text-sm">
+                {t.variacionPct === null ? (
+                  <span className="text-slate-500">Sin ventas el mes pasado para comparar.</span>
+                ) : (
+                  <span className={Number(t.variacionPct) >= 0 ? "text-emerald-700" : "text-red-700"}>
+                    {Number(t.variacionPct) >= 0 ? "▲" : "▼"} {Math.abs(Number(t.variacionPct)).toLocaleString("es-AR")} % vs. el mismo tramo del mes pasado ({formatoARS(t.mesAnteriorParejo.neto)})
+                  </span>
+                )}
+              </p>
+            </Tarjeta>
+            <Tarjeta titulo="Ganancia del mes">
+              <p className="text-3xl font-bold">{formatoARS(t.gananciaMes)}</p>
+              <p className="text-sm text-slate-600">Ventas − costo − comisiones. <Link href="/reportes/ganancia" className="text-marca-700 hover:underline">Ver detalle</Link></p>
+            </Tarjeta>
+          </>
+        )}
         <Tarjeta titulo="Vender">
           <Link href="/ventas/nueva" className="inline-block rounded-lg bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-marca-700">Nueva venta</Link>
         </Tarjeta>
