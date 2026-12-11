@@ -335,6 +335,8 @@ model Configuracion {
   permitirDescuentos         Boolean      @default(false)
   diasVencimientoPresupuesto Int          @default(7)
   puntosVenta                Json         @default("[]") // preparado para facturación ARCA
+  // Cuando la dueña confirma que terminó de probar y empieza a usarlo de verdad, ya no se pueden borrar los datos de prueba.
+  puestaEnMarchaEn           DateTime?
   actualizadoEn              DateTime     @updatedAt
 
   @@map("configuracion")

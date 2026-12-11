@@ -73,3 +73,50 @@ describe("exportación de todos los datos", () => {
     expect(prods.getRow(2).getCell(8).value).toBe(200); // precio de la lista general
   });
 });
+
+describe("borrar datos de prueba y puesta en marcha", () => {
+  const PASS = "clave-de-prueba-1";
+  beforeEach(async () => {
+    const bcrypt = (await import("bcryptjs")).default;
+    await db.usuario.update({ where: { id: admin.id }, data: { passwordHash: await bcrypt.hash(PASS, 4) } });
+  });
+
+  it("vacía productos, ventas, cajas, etc. y conserva usuarios, negocio, medios de pago y listas; la numeración vuelve a 1", async () => {
+    const { borrarDatosDePrueba } = await import("@/lib/reinicio");
+    await db.cliente.create({ data: { nombre: "Prueba" } });
+    await db.configuracion.upsert({ where: { id: 1 }, update: { nombreNegocio: "Almacén Don Pepe" }, create: { id: 1, nombreNegocio: "Almacén Don Pepe" } });
+    await db.medioPago.update({ where: { id: efectivo.id }, data: { comisionPorcentaje: 2.5 } });
+    await vender();
+    const antes = { medios: await db.medioPago.count(), listas: await db.listaPrecio.count(), usuarios: await db.usuario.count() };
+    await borrarDatosDePrueba({ usuarioId: admin.id, password: PASS, frase: "BORRAR TODO" });
+    for (const n of [await db.producto.count(), await db.venta.count(), await db.caja.count(), await db.cliente.count(), await db.movimientoStock.count(), await db.precioProducto.count(), await db.numerador.count()]) expect(n).toBe(0);
+    expect(await db.medioPago.count()).toBe(antes.medios);
+    expect(await db.listaPrecio.count()).toBe(antes.listas);
+    expect(await db.usuario.count()).toBe(antes.usuarios);
+    expect((await db.configuracion.findUniqueOrThrow({ where: { id: 1 } })).nombreNegocio).toBe("Almacén Don Pepe");
+    expect((await db.medioPago.findUniqueOrThrow({ where: { id: efectivo.id } })).comisionPorcentaje.toString()).toBe("2.5");
+    expect(await db.auditoria.count({ where: { accion: "borrado_datos_de_prueba" } })).toBe(1);
+    // y el sistema sigue funcionando: se puede cargar un producto y vender desde el número 1
+    const p = await crearProductoConPrecio("Z", { costo: 1, precio: 10, stock: 5 }, admin.id);
+    await abrirCaja(admin.id, 0);
+    const r = await crearVenta({ usuarioId: admin.id, rol: "ADMINISTRADOR", items: [{ productoId: p.id, cantidad: 1 }], pagos: [{ medioPagoId: efectivo.id, monto: 10 }] });
+    expect(r.numero).toBe(1);
+  });
+
+  it("exige la frase, la contraseña del administrador y ser administrador", async () => {
+    const { borrarDatosDePrueba } = await import("@/lib/reinicio");
+    await expect(borrarDatosDePrueba({ usuarioId: admin.id, password: PASS, frase: "borrar" })).rejects.toThrow(/exactamente/);
+    await expect(borrarDatosDePrueba({ usuarioId: admin.id, password: "otra", frase: "BORRAR TODO" })).rejects.toThrow(/contraseña/);
+    const enc = await db.usuario.create({ data: { nombre: "Enc", usuario: "enc", rol: "ENCARGADO", passwordHash: admin.id ? (await db.usuario.findUniqueOrThrow({ where: { id: admin.id } })).passwordHash : "x" } });
+    await expect(borrarDatosDePrueba({ usuarioId: enc.id, password: PASS, frase: "BORRAR TODO" })).rejects.toThrow(/administrador/);
+    expect(await db.producto.count()).toBe(1); // no se borró nada
+  });
+
+  it("después de confirmar la puesta en marcha ya no se puede borrar nada", async () => {
+    const { borrarDatosDePrueba, confirmarPuestaEnMarcha } = await import("@/lib/reinicio");
+    await expect(confirmarPuestaEnMarcha({ usuarioId: admin.id, password: "mal" })).rejects.toThrow(/contraseña/);
+    await confirmarPuestaEnMarcha({ usuarioId: admin.id, password: PASS });
+    await expect(borrarDatosDePrueba({ usuarioId: admin.id, password: PASS, frase: "BORRAR TODO" })).rejects.toThrow(/ya no se pueden borrar|ya está en uso/);
+    expect(await db.producto.count()).toBe(1);
+  });
+});

@@ -10,6 +10,7 @@ const PESTANAS = [
   { href: "/configuracion/medios-pago", etiqueta: "Medios de pago" },
   { href: "/configuracion/listas-precios", etiqueta: "Listas de precios" },
   { href: "/configuracion/copias", etiqueta: "Copias de seguridad" },
+  { href: "/configuracion/empezar", etiqueta: "Empezar a usarlo" },
 ];
 
 export function PestanasConfiguracion() {

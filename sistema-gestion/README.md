@@ -58,6 +58,7 @@ Aplicación web para manejar ventas, caja, stock, compras, clientes con cuenta c
 
 - **Copias de seguridad**: `scripts/backup.sh` y `scripts/restore.sh` (ver abajo); en la app, **Configuración → Copias de seguridad** con la descarga de todos los datos en Excel (solo administrador, queda auditada).
 - **Comprobantes** aislados en `src/lib/comprobantes.ts`: hoy es el *emisor manual* (se carga tipo, punto de venta y número de la factura emitida por fuera, al vender o después, una sola vez). Para emitir desde el sistema se escribe otro emisor (ARCA WSAA + WSFEv1, o un proveedor con API) sin tocar las ventas; el certificado va como secreto del servidor, nunca en el repositorio.
+- **Empezar de cero** (`Configuración → Empezar a usarlo`, solo administrador): borra los datos de prueba (productos, clientes, ventas, cajas…) conservando usuarios, negocio, medios de pago y listas; pide la contraseña y una frase de confirmación. Al confirmar la *puesta en marcha* el borrado queda bloqueado para siempre.
 - **Chequeo de salud** `GET /api/salud` (200 si la app y la base responden) para un monitor externo.
 - **Guía de uso**: [`docs/TUTORIAL.md`](docs/TUTORIAL.md).
 
