@@ -11,7 +11,8 @@ export type FilaCruda = Record<string, string>;
 
 function valorCelda(v: ExcelJS.CellValue): string {
   if (v === null || v === undefined) return "";
-  if (typeof v === "number") return String(v);
+  // Un número real de Excel nunca usa punto de miles: 1.125 es uno con ciento veinticinco milésimos, no 1125.
+  if (typeof v === "number") return String(v).replace(".", ",");
   if (typeof v === "string") return v.trim();
   if (typeof v === "boolean") return v ? "1" : "0";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -85,6 +86,9 @@ const ALIAS: Record<string, string> = {
   stock_minimo: "stockMinimo", minimo: "stockMinimo",
 };
 
+/** Tope por archivo: la importación corre en una sola operación del servidor y tiene un tiempo máximo. */
+export const MAX_FILAS_IMPORTACION = 500;
+
 export const ALICUOTAS_VALIDAS = ["0", "10.5", "21", "27"] as const;
 
 const UNIDADES: Record<string, UnidadMedida> = {
@@ -130,6 +134,10 @@ export function interpretarMatriz(
   const resultado: LecturaImportacion = { filas: [], errores: [], columnasIgnoradas: [] };
   if (matriz.length === 0) {
     resultado.errores.push({ fila: 1, mensaje: "El archivo está vacío." });
+    return resultado;
+  }
+  if (matriz.length - 1 > MAX_FILAS_IMPORTACION) {
+    resultado.errores.push({ fila: 1, mensaje: `El archivo tiene ${matriz.length - 1} filas y el máximo por vez es ${MAX_FILAS_IMPORTACION}. Dividilo en dos o más archivos e importalos de a uno.` });
     return resultado;
   }
   const encabezados = matriz[0].map(normalizarEncabezado);

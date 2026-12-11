@@ -109,3 +109,32 @@ describe("archivos", () => {
     await expect(leerMatriz(Buffer.from("x"), "a.pdf")).rejects.toThrow(/Formato no soportado/);
   });
 });
+
+describe("planilla que se le entrega a la dueña", () => {
+  it("se importa sin errores y entiende kilos con decimales, IVA y unidades", async () => {
+    const { readFileSync } = await import("node:fs");
+    const buf = readFileSync(new URL("./fixtures/planilla-productos-completa.xlsx", import.meta.url));
+    const r = interpretarMatriz(await leerMatriz(buf, "planilla.xlsx"), []);
+    expect(r.errores).toEqual([]);
+    expect(r.columnasIgnoradas).toEqual([]);
+    expect(r.filas).toHaveLength(6);
+    const queso = r.filas.find((f) => f.codigo === "003")!;
+    expect(queso.unidad).toBe("KG");
+    expect(queso.iva.toString()).toBe("10.5");
+    expect(queso.stock!.toString()).toBe("4.5");
+    expect(r.filas.find((f) => f.codigo === "001")!.barras).toEqual(["7790001000011"]);
+    // 1,125 kg es un número de Excel: nunca se lee como 1125
+    expect(r.filas.find((f) => f.codigo === "006")!.stock!.toString()).toBe("1.125");
+    expect(r.filas.find((f) => f.codigo === "001")!.precio!.toString()).toBe("2100");
+  });
+});
+
+describe("tope por archivo", () => {
+  it("rechaza archivos de más de 500 filas con un mensaje claro", () => {
+    const matriz = [["nombre"], ...Array.from({ length: 501 }, (_, i) => [`P${i}`])];
+    const r = interpretarMatriz(matriz, []);
+    expect(r.filas).toHaveLength(0);
+    expect(r.errores[0].mensaje).toMatch(/máximo por vez es 500/);
+    expect(interpretarMatriz(matriz.slice(0, 501), []).errores).toEqual([]);
+  });
+});

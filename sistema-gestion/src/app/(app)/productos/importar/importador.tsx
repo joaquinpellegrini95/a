@@ -42,8 +42,8 @@ export function Importador() {
             className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium hover:file:bg-slate-200"
           />
           <p className="text-xs text-slate-500">
-            Columnas reconocidas: codigo, nombre, codigos_barras, categoria, marca, proveedor, unidad, iva, costo, precio, stock, stock_minimo (y «precio &lt;nombre de otra lista&gt;»). Solo el nombre es obligatorio.{" "}
-            <a href="/api/productos/plantilla" className="font-medium text-marca-700 hover:underline">Descargar planilla de ejemplo</a>
+            Lo más fácil: descargá la <a href="/Planilla-para-cargar-productos.xlsx" className="font-medium text-marca-700 hover:underline">planilla lista para completar</a> (trae instrucciones y un ejemplo). Solo el nombre es obligatorio; hasta 500 productos por archivo.
+            También se entienden otras columnas: codigo, nombre, codigos_barras, categoria, marca, proveedor, unidad, iva, costo, precio, stock, stock_minimo.
           </p>
           <Boton type="submit" disabled={!archivo || cargandoPrev}>{cargandoPrev ? "Leyendo…" : "Ver vista previa"}</Boton>
         </form>

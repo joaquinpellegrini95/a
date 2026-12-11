@@ -58,6 +58,17 @@ Tocá **Crear producto**, o **Guardar y cargar otro** para seguir con el siguien
 
 > El código de barras es opcional: si no usás lector, dejalo vacío. Para vender buscás por nombre.
 
+### Cargar muchos productos de una vez (Excel)
+Para el arranque conviene no cargar uno por uno. Usá la **planilla para cargar productos** (archivo «4 - Planilla para cargar productos.xlsx», que también se baja desde **Productos → Importar**).
+
+1. Abrila en Excel o en Google Sheets. En la hoja **Productos** completá una fila por producto (solo el **Nombre** es obligatorio). La hoja «Cómo completar» explica cada columna y «Ejemplo» muestra cómo se ve.
+2. **Costo** y **Precio de venta** con IVA incluido, solo números. **Unidad** e **IVA** se eligen de una lista. En **Stock** va lo que tenés hoy.
+3. Guardala como Excel (`.xlsx`). Hasta **500 productos** por archivo; si tenés más, hacelo en tandas.
+4. En el sistema: **Productos → Importar** → elegí el archivo → **Ver vista previa**. Te muestra cuántos productos nuevos hay y, si alguna fila tiene un problema, **cuál es y qué le pasa**.
+5. Si está todo bien, **Confirmar**. Las filas con error se omiten y las demás se cargan; corregís esas y las importás de nuevo.
+
+> Si importás un producto con un **código que ya existe**, se actualiza ese producto en vez de crear otro. Eso sirve para corregir precios o costos de a muchos.
+
 Para cambiar un precio más adelante: **Productos →** tocá el producto → cambiá el precio → **Guardar cambios**. Queda registrado quién lo cambió y cuándo.
 
 ---

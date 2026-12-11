@@ -90,6 +90,8 @@ Los tests **nunca** tocan la base de desarrollo: usan `.env.test`. Cubren las 13
 
 ## Importar productos
 
+Hay una **planilla lista para completar** (`public/Planilla-para-cargar-productos.xlsx`, también en `paquete-para-la-duena/`): trae listas desplegables para unidad e IVA, instrucciones y un ejemplo. Máximo 500 productos por archivo. Los números de Excel se leen como números reales (1,125 kg es 1,125 y no 1125).
+
 `Productos → Importar`. Solo el **nombre** es obligatorio. Columnas reconocidas (con variantes de nombre como «Descripción», «EAN», «Rubro», «Precio de costo»): `codigo, nombre, codigos_barras, categoria, marca, proveedor, unidad, iva, costo, precio, stock, stock_minimo` y `precio <nombre de otra lista>` (ej. `precio Mayorista`).
 
 - Si el **código ya existe**, el producto se actualiza; si no, se crea (sin código, se asigna uno automático).
