@@ -70,12 +70,17 @@ pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup-AAAA-MM-DD.dump
 
 En Neon o Supabase hay backups automáticos del lado del servicio (la configuración de backups diarios se completa en la Etapa 5).
 
-## Publicar (resumen; se detalla en la Etapa 5)
+## Publicar en internet (sin terminal)
 
-1. Crear una base Postgres administrada (Neon o Supabase) y copiar la cadena de conexión.
-2. En Vercel: importar el repositorio, **Root Directory** = `sistema-gestion`, y cargar `DATABASE_URL` y `AUTH_SECRET`.
-3. Aplicar el esquema una vez: `DATABASE_URL=... npx prisma migrate deploy`.
-4. Crear el administrador inicial: `NODE_ENV=production ADMIN_USUARIO=... ADMIN_PASSWORD=... DATABASE_URL=... npm run db:seed`.
+1. **Base de datos** (Neon, gratis para empezar): crear un proyecto y copiar la *connection string* **directa** (sin "pooled").
+2. **App** (Vercel): importar el repositorio con **Root Directory** = `sistema-gestion` y cargar estas variables:
+   - `DATABASE_URL`: la cadena de Neon.
+   - `AUTH_SECRET`: un texto largo y aleatorio (`openssl rand -base64 32`).
+   - `AUTH_TRUST_HOST` = `true`
+   - `ADMIN_USUARIO` (opcional, por defecto `admin`) y `ADMIN_PASSWORD` (mínimo 8 caracteres).
+3. Si el código está en una rama que no es `main`, en Vercel: *Settings → Git → Production Branch*.
+4. Publicar. En cada publicación se crean/actualizan las tablas solas (`prisma migrate deploy` está en el build) y, en el primer arranque con la base vacía, se crea el administrador con esos datos (`src/instrumentation.ts`).
+5. Entrar, cambiar la contraseña desde *Mi cuenta* y **borrar `ADMIN_PASSWORD` de Vercel**.
 
 ## Decisiones y supuestos a confirmar
 
