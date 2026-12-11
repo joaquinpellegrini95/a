@@ -32,15 +32,23 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen md:flex">
       <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white p-4 md:block">
-        <div className="mb-6 px-3">
-          <p className="truncate text-base font-bold text-slate-900">{config?.nombreNegocio ?? "Mi comercio"}</p>
-          <p className="text-xs text-slate-500">Sistema de gestión</p>
+        <div className="mb-6 flex items-center gap-3 px-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 object-contain" />
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold text-slate-900">{config?.nombreNegocio ?? "Mi comercio"}</p>
+            <p className="text-xs text-slate-500">Sistema de gestión</p>
+          </div>
         </div>
         <MenuLateral items={items} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
-          <p className="truncate text-sm font-semibold md:hidden">{config?.nombreNegocio ?? "Mi comercio"}</p>
+          <div className="flex min-w-0 items-center gap-2 md:hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 object-contain" />
+            <p className="truncate text-sm font-semibold">{config?.nombreNegocio ?? "Mi comercio"}</p>
+          </div>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <Link href="/cuenta" className="text-right leading-tight hover:underline">
               <span className="block font-medium text-slate-900">{u.nombre}</span>

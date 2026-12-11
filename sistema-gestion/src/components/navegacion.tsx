@@ -34,6 +34,12 @@ function activo(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
+/** El ítem más específico gana: en /ventas/nueva se marca «Vender» y no también «Ventas». */
+function activoEntre(pathname: string, hrefs: string[], href: string) {
+  if (!activo(pathname, href)) return false;
+  return !hrefs.some((h) => h.length > href.length && activo(pathname, h));
+}
+
 export function MenuLateral({ items }: { items: ItemNav[] }) {
   const pathname = usePathname();
   return (
@@ -51,7 +57,7 @@ export function MenuLateral({ items }: { items: ItemNav[] }) {
           );
         }
         return (
-          <Link key={it.href} href={it.href} className={cn(base, activo(pathname, it.href) ? "bg-marca-50 text-marca-700" : "text-slate-700 hover:bg-slate-100")}>
+          <Link key={it.href} href={it.href} className={cn(base, activoEntre(pathname, items.map((i) => i.href), it.href) ? "bg-marca-50 text-marca-700" : "text-slate-700 hover:bg-slate-100")}>
             <Icono className="h-5 w-5" />
             {it.etiqueta}
           </Link>
@@ -69,7 +75,7 @@ export function MenuInferior({ items }: { items: ItemNav[] }) {
       {visibles.map((it) => {
         const Icono = ICONOS[it.icono];
         return (
-          <Link key={it.href} href={it.href} className={cn("flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium", activo(pathname, it.href) ? "text-marca-700" : "text-slate-500")}>
+          <Link key={it.href} href={it.href} className={cn("flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium", activoEntre(pathname, visibles.map((i) => i.href), it.href) ? "text-marca-700" : "text-slate-500")}>
             <Icono className="h-5 w-5" />
             {it.etiqueta}
           </Link>

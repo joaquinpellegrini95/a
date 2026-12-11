@@ -2,11 +2,11 @@
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-marca-50: #eff6ff;
-  --color-marca-100: #dbeafe;
-  --color-marca-500: #3b82f6;
-  --color-marca-600: #2563eb;
-  --color-marca-700: #1d4ed8;
+  --color-marca-50: #f5f3ff;
+  --color-marca-100: #ece8ff;
+  --color-marca-500: #9a88ee; /* el lila de la mancha del logo */
+  --color-marca-600: #7662d9;
+  --color-marca-700: #5f4bc2;
 }
 
 body {

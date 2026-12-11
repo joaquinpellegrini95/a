@@ -354,7 +354,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
     <div className="mx-auto grid max-w-6xl gap-4 pb-28 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-3">
         {presupuesto && (
-          <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          <p className="rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-700">
             Convertís el presupuesto <b>N° {String(presupuesto.numero).padStart(8, "0")}</b>. Los productos y precios son los del presupuesto.
           </p>
         )}
