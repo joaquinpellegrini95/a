@@ -8,7 +8,7 @@ import { requerirPermiso } from "@/lib/sesion";
 import { ErrorNegocio } from "@/lib/errores";
 import { protegido, protegidoDatos, texto, type EstadoForm, type Resultado } from "@/lib/acciones";
 import { cargarComprobanteManual } from "@/lib/comprobantes";
-import { anularPresupuesto, anularVenta, buscarProductosVenta, crearPresupuesto, crearVenta, devolverItems, type ProductoVenta } from "@/lib/ventas";
+import { anularPresupuesto, anularVenta, buscarProductosVenta, catalogoVenta, type ProductoCatalogo, crearPresupuesto, crearVenta, devolverItems, type ProductoVenta } from "@/lib/ventas";
 
 const numeroTexto = z.union([z.string(), z.number()]).transform((v) => String(v));
 const descuento = z.object({ tipo: z.enum(["PORCENTAJE", "MONTO"]), valor: numeroTexto }).nullable().optional();
@@ -38,6 +38,11 @@ async function verificarSupervisor(a: { usuario: string; password: string } | nu
 export async function buscarProductos(q: string): Promise<ProductoVenta[]> {
   await requerirPermiso("vender");
   return buscarProductosVenta(q.slice(0, 80));
+}
+
+export async function cargarCatalogo(): Promise<ProductoCatalogo[]> {
+  await requerirPermiso("vender");
+  return catalogoVenta();
 }
 
 export async function confirmarVenta(payload: unknown): Promise<Resultado<{ ventaId: number; numero: number; total: string; vuelto: string; advertenciasStock: { producto: string; stock: string }[] }>> {

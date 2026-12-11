@@ -478,4 +478,23 @@ export async function buscarProductosVenta(q: string, limite = 10): Promise<Prod
   return productos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, unidad: p.unidad, precio: p.precios[0]?.precio.toFixed(2) ?? null, stock: p.stockActual.toString() }));
 }
 
+export interface ProductoCatalogo extends ProductoVenta {
+  barras: string[];
+}
+
+/**
+ * Todos los productos activos con su precio de la lista general, para que la pantalla de venta
+ * busque en el navegador (instantáneo, sin viajar al servidor en cada letra).
+ * El servidor igual vuelve a resolver precios y stock al confirmar la venta.
+ */
+export async function catalogoVenta(): Promise<ProductoCatalogo[]> {
+  const general = await db.listaPrecio.findFirst({ where: { esGeneral: true } });
+  const productos = await db.producto.findMany({
+    where: { activo: true },
+    orderBy: { nombre: "asc" },
+    include: { precios: { where: { listaId: general?.id ?? -1 } }, codigosBarra: { select: { codigo: true } } },
+  });
+  return productos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, unidad: p.unidad, precio: p.precios[0]?.precio.toFixed(2) ?? null, stock: p.stockActual.toString(), barras: p.codigosBarra.map((b) => b.codigo) }));
+}
+
 export { montoDescuento };

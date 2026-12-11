@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
-import { buscarProductos, confirmarVenta, guardarPresupuesto } from "../actions";
+import { buscarProductos, cargarCatalogo, confirmarVenta, guardarPresupuesto } from "../actions";
 import { buscarClientes, crearClienteRapido } from "../../clientes/actions";
-import type { ProductoVenta } from "@/lib/ventas";
+import type { ProductoCatalogo, ProductoVenta } from "@/lib/ventas";
 import { D, formatoARS, formatoCantidad, formatoNumero, parsearNumero } from "@/lib/dinero";
 import { aCubrir, calcularBase, calcularCobro, type TipoMedio } from "@/lib/venta-calculo";
 import { Boton, Insignia } from "@/components/ui";
@@ -40,6 +40,23 @@ interface FilaPago {
 const num = (s: string) => parsearNumero(s.trim() === "" ? "0" : s) ?? D(0);
 const aTexto = (d: { toFixed: (n: number) => string }) => d.toFixed(2);
 
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Misma regla que la búsqueda del servidor: todas las palabras en el nombre o código, o código de barras exacto. */
+function buscarEnCatalogo(catalogo: (ProductoCatalogo & { _n: string })[], texto: string): ProductoVenta[] {
+  const palabras = sinTildes(texto).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) return [];
+  const crudo = texto.trim();
+  const out: ProductoVenta[] = [];
+  for (const p of catalogo) {
+    if (palabras.every((w) => p._n.includes(w) || p.barras.includes(w) || p.barras.includes(crudo))) {
+      out.push({ id: p.id, codigo: p.codigo, nombre: p.nombre, unidad: p.unidad, precio: p.precio, stock: p.stock });
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
 function Tecla({ children }: { children: React.ReactNode }) {
   return <kbd className="rounded border border-slate-300 bg-slate-100 px-1 text-[10px] font-semibold text-slate-600">{children}</kbd>;
 }
@@ -67,6 +84,30 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
   const [elegirCliente, setElegirCliente] = useState(false);
   const inputBusqueda = useRef<HTMLInputElement>(null);
   const ultimaBusqueda = useRef(0);
+  const [catalogo, setCatalogo] = useState<(ProductoCatalogo & { _n: string })[] | null>(null);
+
+  /* Catálogo en memoria: la búsqueda es instantánea y se renueva sola cada 2 minutos y al volver a la pestaña. */
+  useEffect(() => {
+    if (fijo) return;
+    let vivo = true;
+    const cargar = async () => {
+      try {
+        const c = await cargarCatalogo();
+        if (vivo && c.length <= 8000) setCatalogo(c.map((p) => ({ ...p, _n: sinTildes(`${p.nombre} ${p.codigo}`) })));
+      } catch {
+        /* si falla, se sigue buscando en el servidor */
+      }
+    };
+    cargar();
+    const iv = setInterval(cargar, 120_000);
+    const alVolver = () => document.visibilityState === "visible" && cargar();
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      vivo = false;
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [fijo]);
 
   /* ------------------------------ búsqueda ------------------------------ */
   useEffect(() => {
@@ -74,6 +115,12 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
     const texto = q.trim();
     if (!texto) {
       setResultados([]);
+      return;
+    }
+    if (catalogo) {
+      setResultados(buscarEnCatalogo(catalogo, texto));
+      setSel(0);
+      setBuscando(false);
       return;
     }
     const n = ++ultimaBusqueda.current;
@@ -90,7 +137,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
       }
     }, 120);
     return () => clearTimeout(t);
-  }, [q, fijo]);
+  }, [q, fijo, catalogo]);
 
   const agregar = useCallback((p: ProductoVenta) => {
     if (!p.precio) return;
