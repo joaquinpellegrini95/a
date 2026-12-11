@@ -54,6 +54,36 @@ enum TipoMovimientoStock {
   ANULACION
 }
 
+enum EstadoVenta {
+  CONFIRMADA
+  ANULADA
+}
+
+enum EstadoPresupuesto {
+  VIGENTE
+  CONVERTIDO
+  ANULADO
+}
+
+enum TipoComprobante {
+  A
+  B
+  C
+  TICKET
+}
+
+enum TipoMovimientoCaja {
+  INGRESO
+  EGRESO
+}
+
+enum OrigenMovimientoCaja {
+  VENTA
+  ANULACION_VENTA
+  DEVOLUCION
+  MANUAL
+}
+
 model Usuario {
   id            Int       @id @default(autoincrement())
   nombre        String
@@ -68,6 +98,12 @@ model Usuario {
 
   movimientosStock MovimientoStock[]
   auditorias       Auditoria[]
+  cajas            Caja[]
+  ventas           Venta[]           @relation("VentaVendedor")
+  ventasAnuladas   Venta[]           @relation("VentaAnuladaPor")
+  presupuestos     Presupuesto[]
+  devoluciones     Devolucion[]
+  movimientosCaja  MovimientoCaja[]
 
   @@map("usuarios")
 }
@@ -137,6 +173,8 @@ model Producto {
   codigosBarra     CodigoBarra[]
   precios          PrecioProducto[]
   movimientosStock MovimientoStock[]
+  ventaItems       VentaItem[]
+  presupuestoItems PresupuestoItem[]
 
   @@index([nombre])
   @@index([categoriaId])
@@ -157,14 +195,14 @@ model CodigoBarra {
 }
 
 model ListaPrecio {
-  id            Int             @id @default(autoincrement())
-  nombre        String          @unique
-  tipo          TipoListaPrecio @default(MARGEN)
-  margen        Decimal         @default(0) @db.Decimal(7, 2) // % sobre el costo (solo tipo MARGEN)
-  esGeneral     Boolean         @default(false) // "Lista general": la que se usa por defecto
-  activo        Boolean         @default(true)
-  creadoEn      DateTime        @default(now())
-  actualizadoEn DateTime        @updatedAt
+  id            Int              @id @default(autoincrement())
+  nombre        String           @unique
+  tipo          TipoListaPrecio  @default(MARGEN)
+  margen        Decimal          @default(0) @db.Decimal(7, 2) // % sobre el costo (solo tipo MARGEN)
+  esGeneral     Boolean          @default(false) // "Lista general": la que se usa por defecto
+  activo        Boolean          @default(true)
+  creadoEn      DateTime         @default(now())
+  actualizadoEn DateTime         @updatedAt
   precios       PrecioProducto[]
 
   @@map("listas_precios")
@@ -205,14 +243,19 @@ model MovimientoStock {
 }
 
 model MedioPago {
-  id               Int           @id @default(autoincrement())
-  nombre           String        @unique
-  tipo             TipoMedioPago
-  recargoPorcentaje Decimal      @default(0) @db.Decimal(5, 2)
-  orden            Int           @default(0)
-  activo           Boolean       @default(true)
-  creadoEn         DateTime      @default(now())
-  actualizadoEn    DateTime      @updatedAt
+  id                 Int              @id @default(autoincrement())
+  nombre             String           @unique
+  tipo               TipoMedioPago
+  recargoPorcentaje  Decimal          @default(0) @db.Decimal(5, 2)
+  // Lo que le cobra el medio al comercio (comisión del posnet o de Mercado Pago). Se descuenta de la ganancia.
+  comisionPorcentaje Decimal          @default(0) @db.Decimal(5, 2)
+  orden              Int              @default(0)
+  activo             Boolean          @default(true)
+  creadoEn           DateTime         @default(now())
+  actualizadoEn      DateTime         @updatedAt
+  ventasPagos        VentaPago[]
+  movimientosCaja    MovimientoCaja[]
+  devoluciones       Devolucion[]
 
   @@map("medios_pago")
 }
@@ -235,17 +278,238 @@ model Auditoria {
 
 // Una sola fila (id = 1).
 model Configuracion {
-  id                      Int          @id @default(1)
-  nombreNegocio           String       @default("Mi comercio")
-  cuit                    String?
-  direccion               String?
-  telefono                String?
-  condicionIva            CondicionIva @default(MONOTRIBUTO)
-  limiteDescuentoVendedor Decimal      @default(10) @db.Decimal(5, 2)
-  permitirStockNegativo   Boolean      @default(true)
-  redondeoEfectivo        Decimal      @default(0) @db.Decimal(8, 2) // 0 = sin redondeo; ej. 10
-  puntosVenta             Json         @default("[]") // preparado para facturación ARCA
-  actualizadoEn           DateTime     @updatedAt
+  id                         Int          @id @default(1)
+  nombreNegocio              String       @default("Mi comercio")
+  cuit                       String?
+  direccion                  String?
+  telefono                   String?
+  condicionIva               CondicionIva @default(MONOTRIBUTO)
+  limiteDescuentoVendedor    Decimal      @default(10) @db.Decimal(5, 2)
+  permitirStockNegativo      Boolean      @default(true)
+  redondeoEfectivo           Decimal      @default(0) @db.Decimal(8, 2) // 0 = sin redondeo; ej. 10
+  permitirDescuentos         Boolean      @default(false)
+  diasVencimientoPresupuesto Int          @default(7)
+  puntosVenta                Json         @default("[]") // preparado para facturación ARCA
+  actualizadoEn              DateTime     @updatedAt
 
   @@map("configuracion")
+}
+
+/**
+ * ====================== Etapa 2: caja, ventas y presupuestos ======================
+ */
+
+// Numeración interna correlativa sin saltos (se incrementa dentro de la misma transacción que el documento).
+model Numerador {
+  clave  String @id // "venta", "presupuesto", "compra"
+  ultimo Int    @default(0)
+
+  @@map("numeradores")
+}
+
+model Caja {
+  id               Int       @id @default(autoincrement())
+  usuarioId        Int
+  abiertaEn        DateTime  @default(now())
+  cerradaEn        DateTime?
+  // 1 mientras está abierta, NULL al cerrarla. El índice único (usuarioId, abiertaFlag)
+  // garantiza en la base de datos que cada usuario tenga como máximo una caja abierta.
+  abiertaFlag      Int?      @default(1)
+  montoInicial     Decimal   @db.Decimal(14, 2)
+  esperadoPorMedio Json?
+  esperadoEfectivo Decimal?  @db.Decimal(14, 2)
+  contadoEfectivo  Decimal?  @db.Decimal(14, 2)
+  diferencia       Decimal?  @db.Decimal(14, 2)
+  observaciones    String?
+  creadoEn         DateTime  @default(now())
+  actualizadoEn    DateTime  @updatedAt
+
+  usuario      Usuario          @relation(fields: [usuarioId], references: [id])
+  movimientos  MovimientoCaja[]
+  ventas       Venta[]
+  devoluciones Devolucion[]
+
+  @@unique([usuarioId, abiertaFlag])
+  @@index([abiertaEn])
+  @@map("cajas")
+}
+
+model MovimientoCaja {
+  id           Int                  @id @default(autoincrement())
+  cajaId       Int
+  tipo         TipoMovimientoCaja
+  origen       OrigenMovimientoCaja
+  medioPagoId  Int
+  monto        Decimal              @db.Decimal(14, 2) // siempre positivo; el tipo define el signo
+  categoria    String?
+  descripcion  String?
+  ventaId      Int?
+  devolucionId Int?
+  usuarioId    Int
+  creadoEn     DateTime             @default(now())
+
+  caja      Caja      @relation(fields: [cajaId], references: [id])
+  medioPago MedioPago @relation(fields: [medioPagoId], references: [id])
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id])
+  venta     Venta?    @relation(fields: [ventaId], references: [id])
+
+  @@index([cajaId])
+  @@index([ventaId])
+  @@map("movimientos_caja")
+}
+
+model Venta {
+  id                Int              @id @default(autoincrement())
+  numero            Int              @unique
+  estado            EstadoVenta      @default(CONFIRMADA)
+  usuarioId         Int
+  cajaId            Int
+  subtotal          Decimal          @db.Decimal(14, 2) // suma de líneas (ya con descuento de línea)
+  descuento         Decimal          @default(0) @db.Decimal(14, 2) // descuento general
+  recargo           Decimal          @default(0) @db.Decimal(14, 2) // suma de recargos por medio de pago
+  redondeo          Decimal          @default(0) @db.Decimal(14, 2) // ajuste por redondeo de efectivo
+  total             Decimal          @db.Decimal(14, 2)
+  // Comprobante emitido por fuera (y campos listos para la futura facturación ARCA)
+  tipoComprobante   TipoComprobante?
+  puntoVenta        String?
+  numeroComprobante String?
+  cae               String?
+  caeVencimiento    DateTime?
+  observaciones     String?
+  presupuestoId     Int?             @unique
+  anuladaEn         DateTime?
+  anuladaPorId      Int?
+  motivoAnulacion   String?
+  creadoEn          DateTime         @default(now())
+  actualizadoEn     DateTime         @updatedAt
+
+  usuario         Usuario          @relation("VentaVendedor", fields: [usuarioId], references: [id])
+  anuladaPor      Usuario?         @relation("VentaAnuladaPor", fields: [anuladaPorId], references: [id])
+  caja            Caja             @relation(fields: [cajaId], references: [id])
+  presupuesto     Presupuesto?     @relation(fields: [presupuestoId], references: [id])
+  items           VentaItem[]
+  pagos           VentaPago[]
+  devoluciones    Devolucion[]
+  movimientosCaja MovimientoCaja[]
+
+  @@index([creadoEn])
+  @@index([usuarioId, creadoEn])
+  @@map("ventas")
+}
+
+model VentaItem {
+  id               Int     @id @default(autoincrement())
+  ventaId          Int
+  productoId       Int
+  codigo           String // copia del código y nombre al momento de la venta
+  descripcion      String
+  cantidad         Decimal @db.Decimal(14, 3)
+  precioUnitario   Decimal @db.Decimal(14, 2) // IVA incluido
+  descuentoLinea   Decimal @default(0) @db.Decimal(14, 2)
+  descuentoGeneral Decimal @default(0) @db.Decimal(14, 2) // parte prorrateada del descuento general
+  neto             Decimal @db.Decimal(14, 2) // cantidad × precio − descuentos
+  costoUnitario    Decimal @db.Decimal(14, 2) // costo del producto en ese momento (para la ganancia histórica)
+  alicuotaIva      Decimal @db.Decimal(5, 2)
+  cantidadDevuelta Decimal @default(0) @db.Decimal(14, 3)
+  montoDevuelto    Decimal @default(0) @db.Decimal(14, 2)
+
+  venta           Venta            @relation(fields: [ventaId], references: [id])
+  producto        Producto         @relation(fields: [productoId], references: [id])
+  devolucionItems DevolucionItem[]
+
+  @@index([ventaId])
+  @@index([productoId])
+  @@map("ventas_items")
+}
+
+model VentaPago {
+  id          Int     @id @default(autoincrement())
+  ventaId     Int
+  medioPagoId Int
+  monto       Decimal @db.Decimal(14, 2) // lo que se aplica a la venta (incluye el recargo del medio)
+  recargo     Decimal @default(0) @db.Decimal(14, 2)
+  entregado   Decimal @db.Decimal(14, 2) // lo que entregó el cliente (en efectivo puede ser más que el monto)
+  vuelto      Decimal @default(0) @db.Decimal(14, 2)
+  comision    Decimal @default(0) @db.Decimal(14, 2) // comisión del medio de pago en esta venta (se guarda al vender)
+
+  venta     Venta     @relation(fields: [ventaId], references: [id])
+  medioPago MedioPago @relation(fields: [medioPagoId], references: [id])
+
+  @@index([ventaId])
+  @@map("ventas_pagos")
+}
+
+model Devolucion {
+  id          Int      @id @default(autoincrement())
+  ventaId     Int
+  usuarioId   Int
+  cajaId      Int
+  medioPagoId Int // medio por el que se reintegra
+  total       Decimal  @db.Decimal(14, 2)
+  motivo      String
+  creadoEn    DateTime @default(now())
+
+  venta     Venta            @relation(fields: [ventaId], references: [id])
+  usuario   Usuario          @relation(fields: [usuarioId], references: [id])
+  caja      Caja             @relation(fields: [cajaId], references: [id])
+  medioPago MedioPago        @relation(fields: [medioPagoId], references: [id])
+  items     DevolucionItem[]
+
+  @@index([ventaId])
+  @@map("devoluciones")
+}
+
+model DevolucionItem {
+  id           Int     @id @default(autoincrement())
+  devolucionId Int
+  ventaItemId  Int
+  cantidad     Decimal @db.Decimal(14, 3)
+  monto        Decimal @db.Decimal(14, 2)
+
+  devolucion Devolucion @relation(fields: [devolucionId], references: [id])
+  ventaItem  VentaItem  @relation(fields: [ventaItemId], references: [id])
+
+  @@map("devoluciones_items")
+}
+
+model Presupuesto {
+  id            Int               @id @default(autoincrement())
+  numero        Int               @unique
+  estado        EstadoPresupuesto @default(VIGENTE)
+  vencimiento   DateTime
+  usuarioId     Int
+  clienteNombre String?
+  observaciones String?
+  subtotal      Decimal           @db.Decimal(14, 2)
+  descuento     Decimal           @default(0) @db.Decimal(14, 2)
+  total         Decimal           @db.Decimal(14, 2)
+  creadoEn      DateTime          @default(now())
+  actualizadoEn DateTime          @updatedAt
+
+  usuario Usuario           @relation(fields: [usuarioId], references: [id])
+  items   PresupuestoItem[]
+  venta   Venta?
+
+  @@index([creadoEn])
+  @@map("presupuestos")
+}
+
+model PresupuestoItem {
+  id               Int     @id @default(autoincrement())
+  presupuestoId    Int
+  productoId       Int
+  codigo           String
+  descripcion      String
+  cantidad         Decimal @db.Decimal(14, 3)
+  precioUnitario   Decimal @db.Decimal(14, 2)
+  descuentoLinea   Decimal @default(0) @db.Decimal(14, 2)
+  descuentoGeneral Decimal @default(0) @db.Decimal(14, 2)
+  neto             Decimal @db.Decimal(14, 2)
+  alicuotaIva      Decimal @db.Decimal(5, 2)
+
+  presupuesto Presupuesto @relation(fields: [presupuestoId], references: [id])
+  producto    Producto    @relation(fields: [productoId], references: [id])
+
+  @@index([presupuestoId])
+  @@map("presupuestos_items")
 }

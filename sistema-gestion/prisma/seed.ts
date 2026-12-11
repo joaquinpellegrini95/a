@@ -45,7 +45,7 @@ async function main() {
   const cats = await Promise.all(CATEGORIAS.map((nombre) => db.categoria.upsert({ where: { nombre }, create: { nombre }, update: {} })));
   const marcas = await Promise.all(MARCAS.map((nombre) => db.marca.upsert({ where: { nombre }, create: { nombre }, update: {} })));
   const proveedor = await db.proveedor.upsert({ where: { razonSocial: "Distribuidora Demo S.A." }, create: { razonSocial: "Distribuidora Demo S.A." }, update: {} });
-  const listas = await db.listaPrecio.findMany({ where: { tipo: "MARGEN" } });
+  const listas = await db.listaPrecio.findMany({ where: { activo: true } });
 
   let n = 0;
   for (const [nombre, c] of BASE) {
@@ -63,7 +63,7 @@ async function main() {
         stockMinimo: 5,
         alicuotaIva: n % 9 === 0 ? 10.5 : 21,
         codigosBarra: { create: [{ codigo: `779${String(n).padStart(10, "0")}` }] },
-        precios: { create: listas.map((l) => ({ listaId: l.id, precio: precioPorMargen(costo, l.margen), fijo: false })) },
+        precios: { create: listas.map((l) => ({ listaId: l.id, precio: precioPorMargen(costo, l.tipo === "MARGEN" ? l.margen : 40), fijo: l.tipo === "FIJO" })) },
       },
     });
     if (stock > 0) {

@@ -26,6 +26,7 @@ const esquema = z.object({
   condicionIva: z.enum(["RESPONSABLE_INSCRIPTO", "MONOTRIBUTO", "EXENTO", "CONSUMIDOR_FINAL"]),
   limiteDescuentoVendedor: numero(0, 100, "Ingresá un porcentaje entre 0 y 100."),
   redondeoEfectivo: numero(0, 1000, "Ingresá un múltiplo entre 0 y 1000 (0 = sin redondeo)."),
+  diasVencimientoPresupuesto: z.coerce.number().int().min(1, "Mínimo 1 día.").max(365, "Máximo 365 días."),
 });
 
 export async function guardarNegocio(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
@@ -39,7 +40,9 @@ export async function guardarNegocio(_prev: EstadoForm, fd: FormData): Promise<E
       condicionIva: texto(fd, "condicionIva"),
       limiteDescuentoVendedor: texto(fd, "limiteDescuentoVendedor"),
       redondeoEfectivo: texto(fd, "redondeoEfectivo"),
+      diasVencimientoPresupuesto: texto(fd, "diasVencimientoPresupuesto") || 7,
     });
+    const permitirDescuentos = marcado(fd, "permitirDescuentos");
     const permitirStockNegativo = marcado(fd, "permitirStockNegativo");
     const previo = await db.configuracion.findUnique({ where: { id: 1 } });
     const datos = {
@@ -51,6 +54,8 @@ export async function guardarNegocio(_prev: EstadoForm, fd: FormData): Promise<E
       limiteDescuentoVendedor: d.limiteDescuentoVendedor,
       redondeoEfectivo: d.redondeoEfectivo,
       permitirStockNegativo,
+      permitirDescuentos,
+      diasVencimientoPresupuesto: d.diasVencimientoPresupuesto,
     };
     await db.configuracion.upsert({ where: { id: 1 }, create: { id: 1, ...datos }, update: datos });
     await registrarAuditoria({ usuarioId: admin.id, accion: "configuracion_editada", entidad: "configuracion", entidadId: 1, anterior: previo, nuevo: datos });

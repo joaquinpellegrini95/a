@@ -14,17 +14,19 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
 
   const items: ItemNav[] = [
     { href: "/", etiqueta: "Inicio", icono: "inicio", movil: true },
-    { href: "/ventas/nueva", etiqueta: "Nueva venta", icono: "ventas", etapa: 2 },
-    { href: "/caja", etiqueta: "Caja", icono: "caja", etapa: 2 },
+    { href: "/ventas/nueva", etiqueta: "Vender", icono: "ventas", movil: true },
+    { href: "/caja", etiqueta: "Caja", icono: "caja", movil: true },
+    { href: "/ventas", etiqueta: "Ventas", icono: "historial" },
+    { href: "/presupuestos", etiqueta: "Presupuestos", icono: "presupuestos" },
     { href: "/productos", etiqueta: "Productos", icono: "productos", movil: true },
+    ...(puede(u.rol, "editarProductos") ? [{ href: "/proveedores", etiqueta: "Proveedores", icono: "proveedores" } as ItemNav] : []),
     { href: "/clientes", etiqueta: "Clientes", icono: "clientes", etapa: 3 },
     { href: "/compras", etiqueta: "Compras", icono: "compras", etapa: 3 },
     { href: "/reportes", etiqueta: "Reportes", icono: "reportes", etapa: 4 },
-    ...(puede(u.rol, "gestionarUsuariosYConfiguracion")
-      ? [{ href: "/configuracion", etiqueta: "Configuración", icono: "config", movil: true } as ItemNav]
-      : []),
-    { href: "/cuenta", etiqueta: "Mi cuenta", icono: "cuenta", movil: true },
+    ...(puede(u.rol, "gestionarUsuariosYConfiguracion") ? [{ href: "/configuracion", etiqueta: "Configuración", icono: "config" } as ItemNav] : []),
+    { href: "/cuenta", etiqueta: "Mi cuenta", icono: "cuenta" },
   ];
+
 
   return (
     <div className="min-h-screen md:flex">

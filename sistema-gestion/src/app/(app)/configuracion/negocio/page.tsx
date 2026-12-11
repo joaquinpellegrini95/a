@@ -41,6 +41,12 @@ export default async function PaginaNegocio() {
             <Campo etiqueta="Redondeo del total en efectivo ($)" nombre="redondeoEfectivo" ayuda="Múltiplo al que se redondea (ej. 10). Dejá 0 para no redondear.">
               <Input name="redondeoEfectivo" defaultValue={c?.redondeoEfectivo.toString() ?? "0"} inputMode="decimal" />
             </Campo>
+            <Campo etiqueta="Los presupuestos valen (días)" nombre="diasVencimientoPresupuesto">
+              <Input name="diasVencimientoPresupuesto" type="number" min={1} max={365} defaultValue={c?.diasVencimientoPresupuesto ?? 7} />
+            </Campo>
+            <div className="sm:col-span-2">
+              <Casilla nombre="permitirDescuentos" etiqueta="Permitir descuentos en las ventas" defaultChecked={c?.permitirDescuentos ?? false} ayuda="Si está desactivado, en la pantalla de venta no aparece ningún campo de descuento." />
+            </div>
             <div className="sm:col-span-2">
               <Casilla nombre="permitirStockNegativo" etiqueta="Permitir vender sin stock" defaultChecked={c?.permitirStockNegativo ?? true} ayuda="Si está activo, se vende igual con un aviso. Si no, el sistema bloquea la venta." />
             </div>

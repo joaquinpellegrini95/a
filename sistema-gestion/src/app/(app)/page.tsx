@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { requerirUsuario } from "@/lib/sesion";
 import { puede } from "@/lib/permisos";
 import { EncabezadoPagina, Insignia, Tarjeta } from "@/components/ui";
-import { formatoCantidad } from "@/lib/dinero";
+import { formatoARS, formatoCantidad } from "@/lib/dinero";
+import { hoyAR, rangoDiaAR } from "@/lib/fecha";
+import { cajaAbiertaDe } from "@/lib/caja";
 
 export const metadata = { title: "Inicio" };
 
@@ -11,6 +13,11 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const u = await requerirUsuario();
   const { sin_permiso } = await searchParams;
 
+  const rango = rangoDiaAR(hoyAR());
+  const [caja, ventasHoy] = await Promise.all([
+    cajaAbiertaDe(u.id),
+    db.venta.aggregate({ where: { estado: "CONFIRMADA", creadoEn: { gte: rango.desde, lt: rango.hasta }, ...(u.rol === "VENDEDOR" ? { usuarioId: u.id } : {}) }, _sum: { total: true }, _count: true }),
+  ]);
   const [productos, bajoStock, usuarios] = await Promise.all([
     db.producto.count({ where: { activo: true } }),
     db.$queryRaw<{ id: number; codigo: string; nombre: string; stockActual: string; stockMinimo: string }[]>`
@@ -21,9 +28,29 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
 
   return (
     <>
-      <EncabezadoPagina titulo={`Hola, ${u.nombre.split(" ")[0]}`} descripcion="Resumen del negocio. Las ventas, la caja y los reportes se habilitan en las próximas etapas." />
+      <EncabezadoPagina titulo={`Hola, ${u.nombre.split(" ")[0]}`} descripcion="Resumen del día." />
       {sin_permiso && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Tu rol no tiene permiso para entrar a esa sección.</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Tarjeta titulo="Caja">
+          {caja ? (
+            <>
+              <p className="text-lg font-semibold text-emerald-700">Abierta</p>
+              <Link href="/caja" className="text-sm text-marca-700 hover:underline">Ver caja o cerrarla</Link>
+            </>
+          ) : (
+            <>
+              <p className="text-lg font-semibold text-amber-700">Cerrada</p>
+              <Link href="/caja" className="text-sm text-marca-700 hover:underline">Abrir caja para vender</Link>
+            </>
+          )}
+        </Tarjeta>
+        <Tarjeta titulo={u.rol === "VENDEDOR" ? "Tus ventas de hoy" : "Ventas de hoy"}>
+          <p className="text-3xl font-bold">{formatoARS(ventasHoy._sum.total ?? 0)}</p>
+          <p className="text-sm text-slate-600">{ventasHoy._count} {ventasHoy._count === 1 ? "venta" : "ventas"} · <Link href="/ventas" className="text-marca-700 hover:underline">ver detalle</Link></p>
+        </Tarjeta>
+        <Tarjeta titulo="Vender">
+          <Link href="/ventas/nueva" className="inline-block rounded-lg bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-marca-700">Nueva venta</Link>
+        </Tarjeta>
         <Tarjeta titulo="Productos activos">
           <p className="text-3xl font-bold">{productos}</p>
           <Link href="/productos" className="text-sm text-marca-700 hover:underline">Ver productos</Link>

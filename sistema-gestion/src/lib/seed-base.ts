@@ -6,19 +6,14 @@ export async function sembrarBase(db: PrismaClient) {
 
   const general = await db.listaPrecio.findFirst({ where: { esGeneral: true } });
   if (!general) {
-    await db.listaPrecio.create({ data: { nombre: "Lista general", tipo: "MARGEN", margen: 40, esGeneral: true } });
+    await db.listaPrecio.create({ data: { nombre: "Lista general", tipo: "FIJO", margen: 0, esGeneral: true } });
   }
-  if (!(await db.listaPrecio.findUnique({ where: { nombre: "Mayorista" } }))) {
-    await db.listaPrecio.create({ data: { nombre: "Mayorista", tipo: "MARGEN", margen: 25 } });
-  }
-
   const medios = [
-    { nombre: "Efectivo", tipo: "EFECTIVO", recargoPorcentaje: 0, orden: 1 },
-    { nombre: "Débito", tipo: "DEBITO", recargoPorcentaje: 0, orden: 2 },
-    { nombre: "Crédito", tipo: "CREDITO", recargoPorcentaje: 10, orden: 3 },
-    { nombre: "Transferencia", tipo: "TRANSFERENCIA", recargoPorcentaje: 0, orden: 4 },
-    { nombre: "Mercado Pago / QR", tipo: "QR", recargoPorcentaje: 0, orden: 5 },
-    { nombre: "Cuenta corriente", tipo: "CUENTA_CORRIENTE", recargoPorcentaje: 0, orden: 6 },
+    { nombre: "Efectivo", tipo: "EFECTIVO", recargoPorcentaje: 0, orden: 1, activo: true },
+    { nombre: "Transferencia", tipo: "TRANSFERENCIA", recargoPorcentaje: 0, orden: 2, activo: true },
+    { nombre: "Tarjeta (Posnet)", tipo: "DEBITO", recargoPorcentaje: 0, orden: 3, activo: true },
+    { nombre: "Mercado Pago", tipo: "QR", recargoPorcentaje: 0, orden: 4, activo: true },
+    { nombre: "Cuenta corriente", tipo: "CUENTA_CORRIENTE", recargoPorcentaje: 0, orden: 5, activo: false }, // Etapa 3
   ] as const;
   for (const m of medios) {
     await db.medioPago.upsert({ where: { nombre: m.nombre }, create: { ...m }, update: {} });

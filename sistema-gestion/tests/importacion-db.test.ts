@@ -6,6 +6,8 @@ import { reiniciarBase } from "./helpers";
 let adminId: number;
 beforeEach(async () => {
   adminId = (await reiniciarBase()).admin.id;
+  await db.listaPrecio.updateMany({ where: { esGeneral: true }, data: { tipo: "MARGEN", margen: 40 } });
+  await db.listaPrecio.create({ data: { nombre: "Mayorista", tipo: "MARGEN", margen: 25 } });
 });
 
 const csv = (filas: string[][]) => Buffer.from(filas.map((f) => f.join(";")).join("\n"), "utf8");

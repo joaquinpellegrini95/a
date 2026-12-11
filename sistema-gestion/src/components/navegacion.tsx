@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Package, Settings, UserCircle, ShoppingCart, Landmark, Users, Truck, BarChart3 } from "lucide-react";
+import { Home, Package, Settings, UserCircle, ShoppingCart, Landmark, Users, Truck, BarChart3, FileText, Receipt, Store, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface ItemNav {
   href: string;
   etiqueta: string;
-  icono: "inicio" | "productos" | "config" | "cuenta" | "ventas" | "caja" | "clientes" | "compras" | "reportes";
+  icono: "inicio" | "productos" | "config" | "cuenta" | "ventas" | "caja" | "clientes" | "compras" | "reportes" | "historial" | "presupuestos" | "proveedores" | "mas";
   etapa?: number; // si está presente, el módulo todavía no está disponible
   movil?: boolean;
 }
@@ -23,6 +23,10 @@ const ICONOS = {
   clientes: Users,
   compras: Truck,
   reportes: BarChart3,
+  historial: Receipt,
+  presupuestos: FileText,
+  proveedores: Store,
+  mas: Menu,
 };
 
 function activo(pathname: string, href: string) {
@@ -58,7 +62,7 @@ export function MenuLateral({ items }: { items: ItemNav[] }) {
 
 export function MenuInferior({ items }: { items: ItemNav[] }) {
   const pathname = usePathname();
-  const visibles = items.filter((i) => i.movil && !i.etapa);
+  const visibles = [...items.filter((i) => i.movil && !i.etapa), { href: "/mas", etiqueta: "Más", icono: "mas" as const }];
   return (
     <nav aria-label="Menú principal" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-200 bg-white md:hidden">
       {visibles.map((it) => {

@@ -8,6 +8,9 @@ let adminId: number;
 
 beforeEach(async () => {
   adminId = (await reiniciarBase()).admin.id;
+  // La configuración inicial del negocio trae una sola lista (fija): estos tests usan listas por margen.
+  await db.listaPrecio.updateMany({ where: { esGeneral: true }, data: { tipo: "MARGEN", margen: 40 } });
+  await db.listaPrecio.create({ data: { nombre: "Mayorista", tipo: "MARGEN", margen: 25 } });
 });
 
 async function crearProducto(codigo: string, costo = 1000) {

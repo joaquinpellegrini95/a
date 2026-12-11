@@ -82,7 +82,8 @@ export function Formulario({
           className={className}
           onSubmit={(e) => {
             e.preventDefault();
-            const fd = new FormData(e.currentTarget);
+            const enviador = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+            const fd = enviador?.name ? new FormData(e.currentTarget, enviador) : new FormData(e.currentTarget);
             empezar(() => enviar(fd));
           }}
         >

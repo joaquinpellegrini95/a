@@ -76,6 +76,12 @@ export async function guardarProducto(_prev: EstadoForm, fd: FormData): Promise<
       return { lista: l, precio: auto ? null : p, auto };
     });
 
+    // El precio de venta de la lista general es obligatorio: sin él el producto no se puede vender.
+    const general = preciosForm.find((x) => x.lista.esGeneral);
+    if (general && !general.auto && (!general.precio || general.precio.lte(0))) {
+      throw new ErrorNegocio("Ingresá el precio de venta.", { [`precio_${general.lista.id}`]: "Obligatorio, mayor a cero." });
+    }
+
     const id = await db.$transaction(async (tx) => {
       // Códigos de barras: no pueden pertenecer a otro producto.
       if (barras.length > 0) {
@@ -144,7 +150,9 @@ export async function guardarProducto(_prev: EstadoForm, fd: FormData): Promise<
     });
 
     revalidatePath("/productos");
-    destino = d.id ? null : `/productos/${id}?creado=1`;
+    const cargarOtro = !d.id && texto(fd, "despues") === "otro";
+    destino = d.id || cargarOtro ? null : `/productos/${id}?creado=1`;
+    if (cargarOtro) return { ok: true, mensaje: `Producto "${d.nombre}" creado. Podés cargar el siguiente.` };
     return { ok: true, mensaje: "Producto guardado." };
   });
   if (destino) redirect(destino);
@@ -204,5 +212,29 @@ export async function confirmarImportacion(_prev: EstadoImportacion, fd: FormDat
     return protegido(async () => {
       throw e;
     });
+  }
+}
+
+/** Alta rápida de categoría o marca desde el formulario de producto (si ya existe, devuelve la existente). */
+export async function crearRapido(tipo: "categoria" | "marca", nombre: string): Promise<{ ok: true; id: number; nombre: string } | { ok: false; mensaje: string }> {
+  try {
+    const u = await requerirPermiso("editarProductos");
+    const n = z.string().trim().min(1, "Escribí el nombre.").max(80, "Nombre demasiado largo.").safeParse(nombre);
+    if (!n.success) return { ok: false, mensaje: n.error.issues[0].message };
+    const modelo = tipo === "categoria" ? db.categoria : db.marca;
+    const existente = await (modelo as typeof db.categoria).findFirst({ where: { nombre: { equals: n.data, mode: "insensitive" } } });
+    if (existente) {
+      if (!existente.activo) await (modelo as typeof db.categoria).update({ where: { id: existente.id }, data: { activo: true } });
+      return { ok: true, id: existente.id, nombre: existente.nombre };
+    }
+    const creado = await (modelo as typeof db.categoria).create({ data: { nombre: n.data } });
+    await registrarAuditoria({ usuarioId: u.id, accion: `${tipo}_guardada`, entidad: tipo, entidadId: creado.id, nuevo: { nombre: n.data } });
+    revalidatePath("/productos/categorias");
+    return { ok: true, id: creado.id, nombre: creado.nombre };
+  } catch (e) {
+    const r = await protegido(async () => {
+      throw e;
+    });
+    return { ok: false, mensaje: r.mensaje ?? "No se pudo crear." };
   }
 }
