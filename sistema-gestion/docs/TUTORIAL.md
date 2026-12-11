@@ -34,8 +34,8 @@ Si no le cobrás de más al cliente, dejá **Recargo al cliente** en 0.
 
 | Rol | Qué puede hacer |
 |---|---|
-| **Vendedor** | Abrir y cerrar *su* caja, vender, hacer presupuestos, imprimir tickets y consultar productos y stock. **No ve costos, ganancias ni proveedores, no cambia precios y no puede anular ventas.** Solo ve sus propias ventas. |
-| **Encargado** | Todo lo del vendedor, más cargar y editar productos y precios, ver costos, anular ventas y hacer devoluciones. No toca la configuración ni los usuarios. |
+| **Vendedor** | Abrir y cerrar *su* caja, vender, hacer presupuestos, imprimir tickets y consultar productos y stock. **No ve costos, ganancias ni proveedores, no cambia precios y no puede anular ventas.** Solo ve sus propias ventas (y en *Mis ventas* solo las de hoy). Puede anotar clientes nuevos y cobrarles lo que deben. |
+| **Encargado** | Todo lo del vendedor, más cargar y editar productos y precios, ver costos, comprar a proveedores, ajustar stock, anular ventas, hacer devoluciones, ver reportes y cargar gastos. No toca la configuración ni los usuarios. |
 | **Administrador** | Todo. |
 
 Para una empleada que solo vende y mira stock: rol **Vendedor**.
@@ -99,18 +99,61 @@ Atajos en la compu: **F2** buscar · **Enter** agregar · **F8** cobrar · **Esc
 
 ---
 
-## 6. Consultar
+## 6. Clientes y cuenta corriente
 
-- **Inicio:** si la caja está abierta, ventas del día y productos con poco stock.
-- **Ventas:** lista con filtros por fecha, medio de pago, producto, etc.
+Para vender «a cuenta» (fiado) el cliente tiene que estar cargado.
+
+- **Cargar un cliente:** menú **Clientes → Nuevo cliente** (nombre; lo demás es opcional). También se puede crear al vender: en la pantalla de venta tocá **Cliente** (o **F4**) y **+ Cliente nuevo**.
+- **Límite de crédito:** en la ficha del cliente (encargado/dueña). Vacío = sin límite; **0** = no se le puede vender a cuenta. Los clientes que crea una vendedora arrancan con límite 0.
+- **Vender a cuenta:** elegí el cliente en la venta, y al cobrar tocá **Cuenta corriente**. Se puede combinar con otro medio (por ejemplo, una parte en efectivo y el resto a cuenta). Si se pasa del límite, pide el usuario y la clave de un encargado para autorizar.
+- **Cobrar lo que debe:** **Clientes →** tocá el cliente → **Registrar un pago**. Necesitás la caja abierta: lo que cobra entra a tu caja (en el medio con que pagó). Si se equivocaron, el encargado puede **anular el pago**.
+- **Quiénes me deben:** **Clientes → Deudores** (y una tarjeta en el Inicio), con la fecha de la deuda más vieja.
+- **Resumen de cuenta:** en la ficha del cliente, **Resumen de cuenta** (botón arriba) para imprimirlo y dárselo o mandárselo.
+
+## 7. Proveedores y compras (encargado o dueña)
+
+- **Cargar una compra:** **Compras → Nueva compra**. Elegí el proveedor, agregá los productos con **cantidad** y **costo** (con IVA incluido) y tocá **Confirmar compra**. El stock sube solo.
+  - **Actualizar el costo de los productos:** si lo dejás tildado, el costo de cada producto pasa a ser el de esta compra y el precio de venta se recalcula en los productos que usan margen.
+  - **Pagar ahora:** si no lo tildás, la compra queda **a pagar** en la cuenta corriente del proveedor. Si pagás en efectivo, sale de tu caja abierta.
+- **Pagarle a un proveedor:** **Proveedores →** tocá el proveedor → **Registrar un pago**. La ficha muestra cuánto le debés y el historial.
+- **Me equivoqué en una compra:** **Compras →** la compra → **Anular compra** (solo si todavía tenés ese stock sin vender).
+
+## 8. Stock y precios
+
+- **Ajustar stock** (rotura, vencimiento, robo, conteo del inventario): **Productos → Ajustar stock**. Elegí el producto, si **sumás**, **restás** o **dejás en** una cantidad, y el motivo. Queda registrado quién lo hizo.
+- **Subir precios de golpe:** **Productos → Actualizar precios**. Elegí un porcentaje, y si querés filtrar por categoría, marca o proveedor. Primero ves una **vista previa** de cómo queda cada producto y recién después lo **aplicás**. Si cambiás algo, hay que volver a mirar la vista previa.
+
+## 9. Gastos
+
+**Gastos** (menú; encargado/dueña): alquiler, servicios, sueldos, impuestos y otros. Cargá fecha, categoría, monto y detalle. Si lo pagaste con efectivo del cajón, tildá **Lo pagué en efectivo de la caja** así el cierre cuadra. Un gasto no se borra: se **anula** con un motivo.
+
+## 10. Reportes y ganancia (encargado o dueña)
+
+- **Inicio:** ventas de hoy y del mes (comparadas con el mismo tramo del mes pasado), ticket promedio, ganancia del mes, quién te debe y qué falta reponer.
+- **Reportes:** elegí uno, cambiá las fechas (o tocá **Hoy, Ayer, Esta semana, Este mes, Mes pasado**) y podés **Imprimir**, bajarlo a **Excel** o **CSV**.
+  - *Ventas por día / vendedor / medio de pago / categoría*, *productos más y menos vendidos*.
+  - *Ganancia por día y por producto*: **ventas − costo − comisión del posnet/Mercado Pago**; al final, el resultado después de los gastos. Se usa el costo que tenía el producto **el día que se vendió**, aunque después suba.
+  - *Valor del stock* (a costo y a precio de venta), *productos con poco stock*, *lo que te deben los clientes*, *lo que le debés a proveedores*, *ingresos y egresos de caja*, *gastos por categoría*.
+- Las ventas anuladas no cuentan y las devoluciones se descuentan de la venta original.
+- Una vendedora ve solo **Mis ventas de hoy**.
+
+## 11. Consultar lo de siempre
+
+- **Ventas:** lista con filtros por fecha, cliente, medio de pago, producto, etc. En cada venta (encargado/dueña) se puede **cargar el comprobante** (factura A/B/C) si lo emitiste por fuera.
 - **Productos:** buscá por nombre; el filtro **Stock bajo** muestra lo que hay que reponer.
-- **Proveedores** (encargado/dueña): cargá a quién le comprás, con teléfono y notas.
 
----
+## 12. Copias de seguridad (solo la dueña)
 
-## 7. Dudas frecuentes
+**Configuración → Copias de seguridad.**
+- **Descargar mis datos (Excel):** una vez por semana, guardalo en tu compu o en un pendrive. Es una copia legible de todo (productos, ventas, clientes, gastos, caja).
+- La base de datos además guarda sola un historial y se puede volver atrás a un momento anterior (lo hace quien administra el sistema; explicación en el README).
+- No compartas esos archivos: tienen datos de tus clientes.
+
+## 13. Dudas frecuentes
 
 **No me deja vender.** Revisá que tengas la **caja abierta** (Caja → Abrir caja) y que el producto tenga **precio**.
+
+**No me deja vender a cuenta.** El cliente tiene que estar elegido en la venta, y su límite de crédito tiene que alcanzar (o pedir autorización a un encargado).
 
 **El producto no aparece en la búsqueda.** Puede estar dado de baja o escrito distinto; probá con una parte del nombre.
 
@@ -118,11 +161,12 @@ Atajos en la compu: **F2** buscar · **Enter** agregar · **F8** cobrar · **Esc
 
 **En el cierre de caja falta o sobra plata.** Revisá en **Caja → Movimientos** si falta registrar un retiro o un gasto, o si se dio mal un vuelto. Si hace falta, repasá las ventas del día en **Ventas**.
 
-**¿Y las cuentas corrientes de clientes, las compras a proveedores y los reportes de ganancia?** Vienen en las próximas etapas.
+**La ganancia me da distinta a la que esperaba.** Recordá que descuenta el **costo** de cada producto (revisá que estén bien cargados), la **comisión** del posnet/Mercado Pago (Configuración → Medios de pago) y que el reporte «después de gastos» resta los gastos cargados.
 
 ---
 
 ### Recomendaciones
 - Cada persona usa **su propio usuario** (así cada caja y cada venta quedan a nombre de quien las hizo).
 - Cerrá la caja todos los días.
+- Bajá tus datos en Excel una vez por semana.
 - No compartas tu contraseña.

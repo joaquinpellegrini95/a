@@ -6,9 +6,9 @@ Aplicación web para manejar ventas, caja, stock, compras, clientes con cuenta c
 |---|---|---|
 | 1. Base | Login, usuarios y roles, configuración, productos, listas de precios, importación/exportación Excel | ✅ Lista |
 | 2. Vender | Caja, nueva venta, ticket, historial, anulaciones, devoluciones, presupuestos, proveedores | ✅ Lista |
-| 3. Clientes y compras | Cuenta corriente, proveedores, compras, ajustes de stock, actualización masiva de precios | Pendiente |
-| 4. Reportes | Tablero, reportes, exportación, gastos | Pendiente |
-| 5. Publicar | Hosting, backups automáticos, guía de uso, (opcional) factura electrónica ARCA | Pendiente |
+| 3. Clientes y compras | Cuenta corriente, proveedores, compras, ajustes de stock, actualización masiva de precios | ✅ Lista |
+| 4. Reportes | Tablero, reportes, exportación, gastos | ✅ Lista |
+| 5. Publicar | Copias de seguridad, guía de uso y de publicación, módulo de comprobantes listo para ARCA | ✅ Lista (la factura electrónica ARCA queda como opcional futuro) |
 
 **Stack:** Next.js 15 (App Router) · TypeScript · PostgreSQL · Prisma 6 · Auth.js (usuario y contraseña) · Tailwind CSS 4.
 
@@ -37,7 +37,30 @@ Aplicación web para manejar ventas, caja, stock, compras, clientes con cuenta c
 - **Productos**: el precio de venta se carga a mano y el porcentaje de ganancia sobre el costo se calcula (o al revés) producto por producto; categorías y marcas se crean desde el mismo formulario; «Guardar y cargar otro».
 - **Proveedores**: alta, edición y baja (la cuenta corriente y las compras llegan en la Etapa 3).
 
-Hay un tutorial para quien lo usa en [`docs/TUTORIAL.md`](docs/TUTORIAL.md).
+## Qué incluye la Etapa 3
+
+- **Clientes** con condición de IVA, documento, teléfono y **límite de crédito** (vacío = sin límite, 0 = no se le puede vender a cuenta).
+- **Cuenta corriente de clientes**: medio de pago «Cuenta corriente» (solo con cliente elegido, combinable con otros medios). El límite se verifica **con la fila del cliente bloqueada**, así que ventas simultáneas no pueden pasarse del límite (test con 6 ventas a la vez). Si se supera, pide autorización de un encargado. Anular o devolver una venta a cuenta baja la deuda en vez de mover la caja. El saldo siempre es la suma de los movimientos (test).
+- **Cobros** (`Clientes → cliente → Registrar un pago`): entran a la caja abierta de quien cobra; se anulan con el movimiento inverso. **Deudores** con antigüedad de la deuda. **Resumen de cuenta** imprimible.
+- **Compras** a proveedores: suman stock, pueden actualizar el costo (y recalcular precios por margen) y generan deuda; pago inmediato opcional; anulación bloqueada si el stock ya no alcanza. **Cuenta corriente de proveedores** con pagos (el efectivo sale de la caja abierta).
+- **Ajustes de stock** (sumar / restar / dejar en) con motivo obligatorio, **actualización masiva de precios** con vista previa y filtros.
+
+## Qué incluye la Etapa 4
+
+- **Tablero de inicio**: ventas de hoy y del mes (comparadas con el mismo tramo del mes anterior), ticket promedio, ganancia del mes, deudores y stock bajo.
+- **Reportes** (`/reportes`, con filtro de fechas, impresión, **Excel y CSV**): ventas por día / vendedor / medio de pago / categoría, productos más y menos vendidos, ganancia por día y por producto, valor del stock a costo y a precio, productos bajo el mínimo, saldos de clientes y proveedores, movimientos de caja y gastos.
+- **Ganancia** = ventas netas − **costo guardado en cada venta** − **comisión guardada en cada pago**; luego se restan los **gastos**. Las ventas anuladas no cuentan y las devoluciones se descuentan de la venta original (`src/lib/reportes.ts`, con tests que cruzan los totales contra ventas y caja).
+- **Gastos** (alquiler, servicios, sueldos, impuestos, otros): opcionalmente salen de la caja en efectivo; no se borran, se anulan.
+- **Vendedor**: solo ve «Mis ventas de hoy», sin costos ni ganancias (se valida también en el servidor y en las descargas).
+- Los reportes son datos (`ResultadoReporte`) y una sola pantalla/exportación los muestra: agregar un reporte nuevo es agregar una entrada en `REPORTES`.
+
+## Qué incluye la Etapa 5
+
+- **Copias de seguridad**: `scripts/backup.sh` y `scripts/restore.sh` (ver abajo); en la app, **Configuración → Copias de seguridad** con la descarga de todos los datos en Excel (solo administrador, queda auditada).
+- **Comprobantes** aislados en `src/lib/comprobantes.ts`: hoy es el *emisor manual* (se carga tipo, punto de venta y número de la factura emitida por fuera, al vender o después, una sola vez). Para emitir desde el sistema se escribe otro emisor (ARCA WSAA + WSFEv1, o un proveedor con API) sin tocar las ventas; el certificado va como secreto del servidor, nunca en el repositorio.
+- **Chequeo de salud** `GET /api/salud` (200 si la app y la base responden) para un monitor externo.
+- **Guía de uso**: [`docs/TUTORIAL.md`](docs/TUTORIAL.md).
+
 
 ## Instalar y correr
 
@@ -63,7 +86,7 @@ createdb gestion_test           # una vez; usa la base indicada en .env.test
 npm test
 ```
 
-Los tests **nunca** tocan la base de desarrollo: usan `.env.test`. Cubren permisos, formato de montos y redondeo, interpretación de números argentinos, importación/exportación, precios por margen, movimientos de stock (incluida la concurrencia: 30 ventas simultáneas del mismo producto no pierden stock) y atomicidad de la importación.
+Los tests **nunca** tocan la base de desarrollo: usan `.env.test`. Cubren las 13 reglas de negocio, permisos, formato de montos y redondeo, interpretación de números argentinos, importación/exportación, precios por margen, movimientos de stock (incluida la concurrencia: 30 ventas simultáneas del mismo producto no pierden stock) y atomicidad de la importación.
 
 ## Importar productos
 
@@ -77,14 +100,24 @@ Los tests **nunca** tocan la base de desarrollo: usan `.env.test`. Cubren permis
 - Las filas con error se informan y se omiten; las demás se guardan juntas en una sola transacción.
 - Acepta `.xlsx` y `.csv` (UTF-8 o el CSV «normal» de Excel en español). Hay una planilla de ejemplo para descargar.
 
-## Backup
+## Backup y restauración
+
+**Tres capas, de la más fácil a la más completa:**
+
+1. **Excel con todos los datos** (para la dueña): *Configuración → Copias de seguridad → Descargar mis datos*. Legible, pero **no sirve para restaurar** el sistema.
+2. **Historial de la base (Neon)**: Neon guarda los cambios y permite volver a un momento anterior (*proyecto → Backup & Restore → Restore*). La ventana depende del plan (en el gratuito son pocas horas; en los pagos, días). Es lo más práctico ante un error reciente. Conviene contratar un plan con más historial cuando el negocio ya dependa del sistema.
+3. **Copia completa con las herramientas de PostgreSQL** (para quien administra):
 
 ```bash
-pg_dump --format=custom --file=backup-$(date +%F).dump "$DATABASE_URL"
-pg_restore --clean --if-exists --dbname="$DATABASE_URL" backup-AAAA-MM-DD.dump
+scripts/backup.sh                       # guarda backups/gestion-AAAA-MM-DD_HHMM.dump (conserva las últimas 30)
+scripts/restore.sh backups/gestion-2026-12-11_1644.dump   # pide escribir el nombre de la base para confirmar
 ```
 
-En Neon o Supabase hay backups automáticos del lado del servicio (la configuración de backups diarios se completa en la Etapa 5).
+Ambos leen `DATABASE_URL` del entorno o de `.env` (con la cadena **directa** de Neon). Hace falta `pg_dump`/`pg_restore` (cliente de PostgreSQL) de la misma versión que la base o más nueva. **Probado**: copia de una base con datos y restauración sobre otra vacía, con las mismas cantidades de ventas, productos, clientes y movimientos.
+
+**Backup diario automático:** se programa `scripts/backup.sh` en una computadora que quede prendida (cron en Linux/Mac, Programador de tareas en Windows) y se copia la carpeta `backups/` a un disco externo o a un servicio de nube **privado**. No subas las copias a un repositorio público ni a artefactos de GitHub: contienen datos de clientes. Una **prueba de restauración** cada tanto (restaurar en una base vacía de prueba) es lo único que confirma que la copia sirve.
+
+**Para restaurar en producción:** primero pará de usar el sistema, restaurá con Neon (opción 2) o con `restore.sh` apuntando a la base de producción, y volvé a publicar si hace falta.
 
 ## Publicar en internet (sin terminal)
 
@@ -97,6 +130,9 @@ En Neon o Supabase hay backups automáticos del lado del servicio (la configurac
 3. Si el código está en una rama que no es `main`, en Vercel: *Settings → Git → Production Branch*.
 4. Publicar. En cada publicación se crean/actualizan las tablas solas (`prisma migrate deploy` está en el build) y, en el primer arranque con la base vacía, se crea el administrador con esos datos (`src/instrumentation.ts`).
 5. Entrar, cambiar la contraseña desde *Mi cuenta* y **borrar `ADMIN_PASSWORD` de Vercel**.
+6. **Dominio propio** (opcional): en Vercel → *Settings → Domains* se agrega el dominio y se siguen las instrucciones de DNS; el sistema ya queda con HTTPS.
+7. **Aviso si se cae** (opcional): un monitor gratuito (por ejemplo UptimeRobot) que consulte `https://tu-dominio/api/salud` cada 5 minutos y avise por mail si no responde 200.
+8. Desde ese momento se puede usar a la vez desde varias computadoras y celulares: cada persona entra con su usuario y tiene su propia caja.
 
 ## Decisiones y supuestos a confirmar
 

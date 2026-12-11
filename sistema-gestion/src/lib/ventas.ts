@@ -1,3 +1,4 @@
+import { normalizarComprobanteManual } from "@/lib/comprobantes";
 import { Prisma } from "@prisma/client";
 import type { Rol, TipoComprobante, UnidadMedida } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -195,6 +196,7 @@ export async function crearVenta(e: CrearVentaEntrada): Promise<ResultadoVenta> 
         }
       }
 
+      const comprobante = normalizarComprobanteManual(e.comprobante ?? {});
       const numero = await siguienteNumero(tx, "venta");
       const venta = await tx.venta.create({
         data: {
@@ -207,9 +209,9 @@ export async function crearVenta(e: CrearVentaEntrada): Promise<ResultadoVenta> 
           recargo: cobro.recargo,
           redondeo: cobro.redondeo,
           total: cobro.total,
-          tipoComprobante: e.comprobante?.tipo ?? null,
-          puntoVenta: e.comprobante?.puntoVenta?.trim() || null,
-          numeroComprobante: e.comprobante?.numero?.trim() || null,
+          tipoComprobante: comprobante?.tipo ?? null,
+          puntoVenta: comprobante?.puntoVenta ?? null,
+          numeroComprobante: comprobante?.numero ?? null,
           observaciones: e.observaciones?.trim() || null,
           presupuestoId,
           items: {

@@ -9,6 +9,7 @@ const PESTANAS = [
   { href: "/configuracion/usuarios", etiqueta: "Usuarios y roles" },
   { href: "/configuracion/medios-pago", etiqueta: "Medios de pago" },
   { href: "/configuracion/listas-precios", etiqueta: "Listas de precios" },
+  { href: "/configuracion/copias", etiqueta: "Copias de seguridad" },
 ];
 
 export function PestanasConfiguracion() {

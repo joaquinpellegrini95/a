@@ -8,6 +8,7 @@ import { formatoFechaHora } from "@/lib/fecha";
 import { formatoNumeroInterno } from "@/lib/numeracion";
 import { EncabezadoPagina, EnlaceBoton, Insignia, Tabla, Tarjeta, Td, Th } from "@/components/ui";
 import { AnularVenta, DevolverItems } from "./acciones-venta";
+import { CargarComprobante } from "./cargar-comprobante";
 
 export const metadata = { title: "Venta" };
 
@@ -87,6 +88,7 @@ export default async function PaginaVenta({ params, searchParams }: { params: Pr
           ))}
         </ul>
         {(venta.tipoComprobante || venta.numeroComprobante) && <p className="mt-2 text-sm text-slate-600">Comprobante emitido por fuera: {venta.tipoComprobante} {venta.puntoVenta}-{venta.numeroComprobante}</p>}
+        {!venta.numeroComprobante && !anulada && puedeAnular && <CargarComprobante ventaId={venta.id} />}
         {venta.presupuesto && <p className="mt-2 text-sm text-slate-600">Viene del <Link className="text-marca-700 hover:underline" href={`/presupuestos/${venta.presupuesto.id}`}>presupuesto N° {formatoNumeroInterno(venta.presupuesto.numero)}</Link>.</p>}
       </Tarjeta>
 

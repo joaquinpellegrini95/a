@@ -6,7 +6,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requerirPermiso } from "@/lib/sesion";
 import { ErrorNegocio } from "@/lib/errores";
-import { protegidoDatos, type Resultado } from "@/lib/acciones";
+import { protegido, protegidoDatos, texto, type EstadoForm, type Resultado } from "@/lib/acciones";
+import { cargarComprobanteManual } from "@/lib/comprobantes";
 import { anularPresupuesto, anularVenta, buscarProductosVenta, crearPresupuesto, crearVenta, devolverItems, type ProductoVenta } from "@/lib/ventas";
 
 const numeroTexto = z.union([z.string(), z.number()]).transform((v) => String(v));
@@ -100,5 +101,15 @@ export async function anularPresupuestoAccion(presupuestoId: number): Promise<Re
     revalidatePath("/presupuestos");
     revalidatePath(`/presupuestos/${presupuestoId}`);
     return null;
+  });
+}
+
+export async function cargarComprobanteAccion(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  return protegido(async () => {
+    const u = await requerirPermiso("anularVentas"); // gestión: encargado y administrador
+    const ventaId = Number(texto(fd, "ventaId"));
+    await cargarComprobanteManual({ ventaId, usuarioId: u.id, tipo: texto(fd, "tipo"), puntoVenta: texto(fd, "puntoVenta"), numero: texto(fd, "numero") });
+    revalidatePath(`/ventas/${ventaId}`);
+    return { ok: true, mensaje: "Comprobante cargado." };
   });
 }
