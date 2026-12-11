@@ -82,6 +82,27 @@ enum OrigenMovimientoCaja {
   ANULACION_VENTA
   DEVOLUCION
   MANUAL
+  COBRO_CLIENTE
+  ANULACION_COBRO
+  PAGO_PROVEEDOR
+  ANULACION_PAGO_PROVEEDOR
+}
+
+enum TipoDocumento {
+  DNI
+  CUIT
+  CUIL
+}
+
+enum TipoMovimientoCuenta {
+  CARGO
+  PAGO
+  AJUSTE
+}
+
+enum EstadoCompra {
+  CONFIRMADA
+  ANULADA
 }
 
 model Usuario {
@@ -99,11 +120,16 @@ model Usuario {
   movimientosStock MovimientoStock[]
   auditorias       Auditoria[]
   cajas            Caja[]
-  ventas           Venta[]           @relation("VentaVendedor")
-  ventasAnuladas   Venta[]           @relation("VentaAnuladaPor")
+  ventas           Venta[]                    @relation("VentaVendedor")
+  ventasAnuladas   Venta[]                    @relation("VentaAnuladaPor")
   presupuestos     Presupuesto[]
   devoluciones     Devolucion[]
   movimientosCaja  MovimientoCaja[]
+  pagosClientes    PagoCliente[]              @relation("PagoClienteUsuario")
+  pagosProveedores PagoProveedor[]            @relation("PagoProveedorUsuario")
+  compras          Compra[]
+  movCtaCliente    CuentaCorrienteCliente[]
+  movCtaProveedor  CuentaCorrienteProveedor[]
 
   @@map("usuarios")
 }
@@ -132,19 +158,22 @@ model Marca {
 
 // La ficha completa y la cuenta corriente de proveedores llegan en la Etapa 3.
 model Proveedor {
-  id            Int          @id @default(autoincrement())
-  razonSocial   String       @unique
+  id            Int                        @id @default(autoincrement())
+  razonSocial   String                     @unique
   cuit          String?
-  condicionIva  CondicionIva @default(RESPONSABLE_INSCRIPTO)
+  condicionIva  CondicionIva               @default(RESPONSABLE_INSCRIPTO)
   telefono      String?
   email         String?
   direccion     String?
   notas         String?
-  saldo         Decimal      @default(0) @db.Decimal(14, 2)
-  activo        Boolean      @default(true)
-  creadoEn      DateTime     @default(now())
-  actualizadoEn DateTime     @updatedAt
+  saldo         Decimal                    @default(0) @db.Decimal(14, 2)
+  activo        Boolean                    @default(true)
+  creadoEn      DateTime                   @default(now())
+  actualizadoEn DateTime                   @updatedAt
   productos     Producto[]
+  compras       Compra[]
+  pagos         PagoProveedor[]
+  movimientos   CuentaCorrienteProveedor[]
 
   @@map("proveedores")
 }
@@ -175,6 +204,7 @@ model Producto {
   movimientosStock MovimientoStock[]
   ventaItems       VentaItem[]
   presupuestoItems PresupuestoItem[]
+  comprasItems     CompraItem[]
 
   @@index([nombre])
   @@index([categoriaId])
@@ -256,6 +286,8 @@ model MedioPago {
   ventasPagos        VentaPago[]
   movimientosCaja    MovimientoCaja[]
   devoluciones       Devolucion[]
+  pagosClientes      PagoCliente[]
+  pagosProveedores   PagoProveedor[]
 
   @@map("medios_pago")
 }
@@ -324,10 +356,12 @@ model Caja {
   creadoEn         DateTime  @default(now())
   actualizadoEn    DateTime  @updatedAt
 
-  usuario      Usuario          @relation(fields: [usuarioId], references: [id])
-  movimientos  MovimientoCaja[]
-  ventas       Venta[]
-  devoluciones Devolucion[]
+  usuario          Usuario          @relation(fields: [usuarioId], references: [id])
+  movimientos      MovimientoCaja[]
+  ventas           Venta[]
+  devoluciones     Devolucion[]
+  pagosClientes    PagoCliente[]
+  pagosProveedores PagoProveedor[]
 
   @@unique([usuarioId, abiertaFlag])
   @@index([abiertaEn])
@@ -377,16 +411,19 @@ model Venta {
   caeVencimiento    DateTime?
   observaciones     String?
   presupuestoId     Int?             @unique
+  clienteId         Int?
   anuladaEn         DateTime?
   anuladaPorId      Int?
   motivoAnulacion   String?
   creadoEn          DateTime         @default(now())
   actualizadoEn     DateTime         @updatedAt
 
-  usuario         Usuario          @relation("VentaVendedor", fields: [usuarioId], references: [id])
-  anuladaPor      Usuario?         @relation("VentaAnuladaPor", fields: [anuladaPorId], references: [id])
-  caja            Caja             @relation(fields: [cajaId], references: [id])
-  presupuesto     Presupuesto?     @relation(fields: [presupuestoId], references: [id])
+  usuario         Usuario                  @relation("VentaVendedor", fields: [usuarioId], references: [id])
+  anuladaPor      Usuario?                 @relation("VentaAnuladaPor", fields: [anuladaPorId], references: [id])
+  caja            Caja                     @relation(fields: [cajaId], references: [id])
+  presupuesto     Presupuesto?             @relation(fields: [presupuestoId], references: [id])
+  cliente         Cliente?                 @relation(fields: [clienteId], references: [id])
+  movCuenta       CuentaCorrienteCliente[]
   items           VentaItem[]
   pagos           VentaPago[]
   devoluciones    Devolucion[]
@@ -394,6 +431,7 @@ model Venta {
 
   @@index([creadoEn])
   @@index([usuarioId, creadoEn])
+  @@index([clienteId])
   @@map("ventas")
 }
 
@@ -512,4 +550,166 @@ model PresupuestoItem {
 
   @@index([presupuestoId])
   @@map("presupuestos_items")
+}
+
+/**
+ * ====================== Etapa 3: clientes, cuenta corriente, compras ======================
+ */
+
+model Cliente {
+  id            Int            @id @default(autoincrement())
+  nombre        String
+  tipoDocumento TipoDocumento?
+  documento     String?
+  condicionIva  CondicionIva   @default(CONSUMIDOR_FINAL)
+  telefono      String?
+  email         String?
+  direccion     String?
+  limiteCredito Decimal?       @db.Decimal(14, 2) // null = sin límite
+  notas         String?
+  saldo         Decimal        @default(0) @db.Decimal(14, 2) // lo que debe (positivo) o tiene a favor (negativo)
+  activo        Boolean        @default(true)
+  creadoEn      DateTime       @default(now())
+  actualizadoEn DateTime       @updatedAt
+
+  ventas      Venta[]
+  movimientos CuentaCorrienteCliente[]
+  pagos       PagoCliente[]
+
+  @@index([nombre])
+  @@map("clientes")
+}
+
+// Cada movimiento guarda el saldo resultante; el saldo del cliente siempre es la suma de sus movimientos.
+model CuentaCorrienteCliente {
+  id            Int                  @id @default(autoincrement())
+  clienteId     Int
+  tipo          TipoMovimientoCuenta
+  monto         Decimal              @db.Decimal(14, 2) // con signo: cargo +, pago −
+  saldo         Decimal              @db.Decimal(14, 2)
+  ventaId       Int?
+  pagoClienteId Int?
+  descripcion   String?
+  usuarioId     Int
+  creadoEn      DateTime             @default(now())
+
+  cliente Cliente      @relation(fields: [clienteId], references: [id])
+  venta   Venta?       @relation(fields: [ventaId], references: [id])
+  pago    PagoCliente? @relation(fields: [pagoClienteId], references: [id])
+  usuario Usuario      @relation(fields: [usuarioId], references: [id])
+
+  @@index([clienteId, id])
+  @@map("cta_cte_clientes")
+}
+
+model PagoCliente {
+  id              Int       @id @default(autoincrement())
+  clienteId       Int
+  medioPagoId     Int
+  monto           Decimal   @db.Decimal(14, 2)
+  cajaId          Int
+  usuarioId       Int
+  observaciones   String?
+  anuladoEn       DateTime?
+  anuladoPorId    Int?
+  motivoAnulacion String?
+  creadoEn        DateTime  @default(now())
+
+  cliente     Cliente                  @relation(fields: [clienteId], references: [id])
+  medioPago   MedioPago                @relation(fields: [medioPagoId], references: [id])
+  caja        Caja                     @relation(fields: [cajaId], references: [id])
+  usuario     Usuario                  @relation("PagoClienteUsuario", fields: [usuarioId], references: [id])
+  movimientos CuentaCorrienteCliente[]
+
+  @@index([clienteId])
+  @@map("pagos_clientes")
+}
+
+model Compra {
+  id                Int          @id @default(autoincrement())
+  numero            Int          @unique
+  proveedorId       Int
+  fecha             DateTime
+  tipoComprobante   String?
+  numeroComprobante String?
+  total             Decimal      @db.Decimal(14, 2)
+  estado            EstadoCompra @default(CONFIRMADA)
+  actualizoCostos   Boolean      @default(false)
+  observaciones     String?
+  usuarioId         Int
+  anuladaEn         DateTime?
+  anuladaPorId      Int?
+  motivoAnulacion   String?
+  creadoEn          DateTime     @default(now())
+  actualizadoEn     DateTime     @updatedAt
+
+  proveedor   Proveedor                  @relation(fields: [proveedorId], references: [id])
+  usuario     Usuario                    @relation(fields: [usuarioId], references: [id])
+  items       CompraItem[]
+  movimientos CuentaCorrienteProveedor[]
+
+  @@index([proveedorId])
+  @@index([fecha])
+  @@map("compras")
+}
+
+model CompraItem {
+  id            Int     @id @default(autoincrement())
+  compraId      Int
+  productoId    Int
+  codigo        String
+  descripcion   String
+  cantidad      Decimal @db.Decimal(14, 3)
+  costoUnitario Decimal @db.Decimal(14, 2) // IVA incluido
+  subtotal      Decimal @db.Decimal(14, 2)
+
+  compra   Compra   @relation(fields: [compraId], references: [id])
+  producto Producto @relation(fields: [productoId], references: [id])
+
+  @@index([compraId])
+  @@map("compras_items")
+}
+
+model CuentaCorrienteProveedor {
+  id              Int                  @id @default(autoincrement())
+  proveedorId     Int
+  tipo            TipoMovimientoCuenta
+  monto           Decimal              @db.Decimal(14, 2) // con signo: cargo (compra) +, pago −
+  saldo           Decimal              @db.Decimal(14, 2)
+  compraId        Int?
+  pagoProveedorId Int?
+  descripcion     String?
+  usuarioId       Int
+  creadoEn        DateTime             @default(now())
+
+  proveedor Proveedor      @relation(fields: [proveedorId], references: [id])
+  compra    Compra?        @relation(fields: [compraId], references: [id])
+  pago      PagoProveedor? @relation(fields: [pagoProveedorId], references: [id])
+  usuario   Usuario        @relation(fields: [usuarioId], references: [id])
+
+  @@index([proveedorId, id])
+  @@map("cta_cte_proveedores")
+}
+
+model PagoProveedor {
+  id              Int       @id @default(autoincrement())
+  proveedorId     Int
+  medioPagoId     Int
+  monto           Decimal   @db.Decimal(14, 2)
+  cajaId          Int? // solo si salió efectivo de una caja
+  usuarioId       Int
+  observaciones   String?
+  anuladoEn       DateTime?
+  anuladoPorId    Int?
+  motivoAnulacion String?
+  creadoEn        DateTime  @default(now())
+
+  proveedor   Proveedor                  @relation(fields: [proveedorId], references: [id])
+  medioPago   MedioPago                  @relation(fields: [medioPagoId], references: [id])
+  caja        Caja?                      @relation(fields: [cajaId], references: [id])
+  usuario     Usuario                    @relation("PagoProveedorUsuario", fields: [usuarioId], references: [id])
+  movimientos CuentaCorrienteProveedor[]
+
+  @@index([proveedorId])
+  @@map("pagos_proveedores")
 }

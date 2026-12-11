@@ -17,13 +17,14 @@ export default async function PaginaVenta({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const venta = await db.venta.findUnique({
     where: { id: Number(id) || -1 },
-    include: { items: { orderBy: { id: "asc" } }, pagos: { include: { medioPago: true } }, usuario: true, anuladaPor: true, devoluciones: { include: { medioPago: true, usuario: true }, orderBy: { id: "asc" } }, presupuesto: true },
+    include: { items: { orderBy: { id: "asc" } }, pagos: { include: { medioPago: true } }, usuario: true, cliente: true, anuladaPor: true, devoluciones: { include: { medioPago: true, usuario: true }, orderBy: { id: "asc" } }, presupuesto: true },
   });
   if (!venta) notFound();
   if (u.rol === "VENDEDOR" && venta.usuarioId !== u.id) notFound();
   const puedeAnular = puede(u.rol, "anularVentas");
   const anulada = venta.estado === "ANULADA";
-  const medios = await db.medioPago.findMany({ where: { activo: true, tipo: { not: "CUENTA_CORRIENTE" } }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
+  const aCuenta = venta.pagos.some((p) => p.medioPago.tipo === "CUENTA_CORRIENTE");
+  const medios = await db.medioPago.findMany({ where: { activo: true, ...(aCuenta ? {} : { tipo: { not: "CUENTA_CORRIENTE" as const } }) }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
   const devolvibles = venta.items.map((i) => ({ id: i.id, descripcion: i.descripcion, pendiente: i.cantidad.minus(i.cantidadDevuelta).toString() })).filter((i) => Number(i.pendiente) > 0);
   const vuelto = sp.vuelto && Number(sp.vuelto) > 0 ? sp.vuelto : null;
 
@@ -31,7 +32,7 @@ export default async function PaginaVenta({ params, searchParams }: { params: Pr
     <div className="mx-auto max-w-4xl space-y-4">
       <EncabezadoPagina
         titulo={`Venta N° ${formatoNumeroInterno(venta.numero)}`}
-        descripcion={`${formatoFechaHora(venta.creadoEn)} · ${venta.usuario.nombre}`}
+        descripcion={`${formatoFechaHora(venta.creadoEn)} · ${venta.usuario.nombre}${venta.cliente ? ` · Cliente: ${venta.cliente.nombre}` : ""}`}
         acciones={
           <div className="flex flex-wrap gap-2">
             <EnlaceBoton href={`/imprimir/venta/${venta.id}?formato=ticket`} variante="primario">Ticket 80 mm</EnlaceBoton>

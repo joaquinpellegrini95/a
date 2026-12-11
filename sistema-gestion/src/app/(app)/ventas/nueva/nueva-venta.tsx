@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Search, Trash2 } from "lucide-react";
 import { buscarProductos, confirmarVenta, guardarPresupuesto } from "../actions";
+import { buscarClientes, crearClienteRapido } from "../../clientes/actions";
 import type { ProductoVenta } from "@/lib/ventas";
 import { D, formatoARS, formatoCantidad, formatoNumero, parsearNumero } from "@/lib/dinero";
 import { aCubrir, calcularBase, calcularCobro, type TipoMedio } from "@/lib/venta-calculo";
@@ -58,10 +59,12 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
   const [filas, setFilas] = useState<FilaPago[]>([]);
   const [comprobante, setComprobante] = useState({ tipo: "", puntoVenta: "", numero: "" });
   const [observaciones, setObservaciones] = useState("");
-  const [cliente, setCliente] = useState(presupuesto?.clienteNombre ?? "");
+  const [nombreCliente, setNombreCliente] = useState(presupuesto?.clienteNombre ?? "");
   const [dias, setDias] = useState(String(config.diasPresupuesto));
   const [autoriza, setAutoriza] = useState<{ usuario: string; password: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cliente, setClienteSel] = useState<ClienteSel | null>(null);
+  const [elegirCliente, setElegirCliente] = useState(false);
   const inputBusqueda = useRef<HTMLInputElement>(null);
   const ultimaBusqueda = useRef(0);
 
@@ -125,6 +128,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
     [items, descGeneral, config.permitirDescuentos, presupuesto],
   );
 
+  const mediosVisibles = useMemo(() => medios.filter((m) => m.tipo !== "CUENTA_CORRIENTE" || cliente), [medios, cliente]);
   const medioPorId = useMemo(() => new Map(medios.map((m) => [m.id, m])), [medios]);
 
   // Con un solo medio, el monto es siempre el total a cubrir (incluye el redondeo de efectivo si corresponde).
@@ -218,6 +222,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
         comprobante: comprobante.tipo || comprobante.numero ? { tipo: comprobante.tipo || null, puntoVenta: comprobante.puntoVenta || null, numero: comprobante.numero || null } : undefined,
         observaciones: observaciones || null,
         presupuestoId: presupuesto?.id ?? null,
+        clienteId: cliente?.id ?? null,
         descuentoGeneral: fijo ? null : payload().descuentoGeneral,
       });
       if (r.ok) {
@@ -235,7 +240,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
     if (items.length === 0) return;
     setError(null);
     empezar(async () => {
-      const r = await guardarPresupuesto({ ...payload(), clienteNombre: cliente || null, observaciones: observaciones || null, diasVigencia: Number(dias) || null });
+      const r = await guardarPresupuesto({ ...payload(), clienteNombre: nombreCliente || null, observaciones: observaciones || null, diasVigencia: Number(dias) || null });
       if (r.ok) router.push(`/presupuestos/${r.datos.presupuestoId}?nuevo=1`);
       else {
         setError(r.mensaje);
@@ -254,6 +259,9 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
         e.preventDefault();
         inputBusqueda.current?.focus();
         inputBusqueda.current?.select();
+      } else if (e.key === "F4") {
+        e.preventDefault();
+        if (modo === "venta") setElegirCliente(true);
       } else if (e.key === "F8") {
         e.preventDefault();
         if (modo === "venta" && !r.cobrando) r.abrirCobro();
@@ -286,6 +294,12 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
     }
   }
 
+  function elegir(c: ClienteSel | null) {
+    setClienteSel(c);
+    setElegirCliente(false);
+    if (!c) setFilas((f) => f.filter((x) => medioPorId.get(x.medioId)?.tipo !== "CUENTA_CORRIENTE"));
+    inputBusqueda.current?.focus();
+  }
   const necesitaAutorizacion = autoriza !== null;
 
   /* -------------------------------- vista -------------------------------- */
@@ -389,7 +403,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
         {modo === "presupuesto" && (
           <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-3">
             <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Cliente (opcional)</span>
-              <input value={cliente} onChange={(e) => setCliente(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+              <input value={nombreCliente} onChange={(e) => setNombreCliente(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
             <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Vale (días)</span>
               <input value={dias} inputMode="numeric" onChange={(e) => setDias(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
             <label className="text-sm sm:col-span-3"><span className="mb-1 block font-medium text-slate-700">Observaciones</span>
@@ -419,6 +433,16 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
             <p className="text-3xl font-bold text-slate-900">{formatoARS(base.totalBase)}</p>
           </div>
         </div>
+        {modo === "venta" && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+            <div className="min-w-0">
+              <p className="text-xs uppercase tracking-wide text-slate-500">Cliente</p>
+              <p className="truncate font-medium">{cliente ? cliente.nombre : "Consumidor final"}</p>
+              {cliente && Number(cliente.saldo) > 0 && <p className="text-xs text-red-700">Debe {formatoARS(cliente.saldo)}</p>}
+            </div>
+            <button type="button" onClick={() => setElegirCliente(true)} className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">{cliente ? "Cambiar" : "Elegir"} <Tecla>F4</Tecla></button>
+          </div>
+        )}
         {error && !cobrando && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {necesitaAutorizacion && !cobrando && <Autorizacion valor={autoriza!} onChange={setAutoriza} />}
         <div className="flex flex-col gap-2">
@@ -429,8 +453,10 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
           )}
           <Boton variante="secundario" onClick={cancelarTodo} className="w-full">Cancelar <Tecla>Esc</Tecla></Boton>
         </div>
-        <p className="hidden text-xs text-slate-500 lg:block"><Tecla>F2</Tecla> buscar · <Tecla>+</Tecla>/<Tecla>−</Tecla> cantidad (con la búsqueda vacía) · <Tecla>Enter</Tecla> con la búsqueda vacía cobra</p>
+        <p className="hidden text-xs text-slate-500 lg:block"><Tecla>F2</Tecla> buscar · <Tecla>F4</Tecla> cliente · <Tecla>+</Tecla>/<Tecla>−</Tecla> cantidad (con la búsqueda vacía) · <Tecla>Enter</Tecla> con la búsqueda vacía cobra</p>
       </aside>
+
+      {elegirCliente && <SelectorCliente onElegir={elegir} onCerrar={() => { setElegirCliente(false); inputBusqueda.current?.focus(); }} />}
 
       {/* Cobro */}
       {cobrando && (
@@ -448,7 +474,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
             </div>
 
             <div className="mb-3 flex flex-wrap gap-2">
-              {medios.map((m) => (
+              {mediosVisibles.map((m) => (
                 <button key={m.id} type="button" onClick={() => setFilas([{ medioId: m.id, monto: "", entregado: "" }])} className={cn("rounded-lg border px-3 py-1.5 text-sm font-medium", filas.length === 1 && filas[0].medioId === m.id ? "border-marca-600 bg-marca-50 text-marca-700" : "border-slate-300 hover:bg-slate-50")}>
                   {m.nombre}
                   {num(m.recargo).gt(0) && <span className="ml-1 text-xs text-amber-700">+{m.recargo}%</span>}
@@ -464,7 +490,7 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
                   <div key={i} className="grid grid-cols-[1fr_7rem] items-end gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[1fr_7rem_7rem]">
                     <label className="text-xs text-slate-600">Medio
                       <select value={f.medioId} onChange={(e) => setFilas((p) => p.map((x, k) => (k === i ? { ...x, medioId: Number(e.target.value) } : x)))} className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
-                        {medios.map((mm) => <option key={mm.id} value={mm.id}>{mm.nombre}</option>)}
+                        {mediosVisibles.map((mm) => <option key={mm.id} value={mm.id}>{mm.nombre}</option>)}
                       </select>
                     </label>
                     <label className="text-xs text-slate-600">{filas.length > 1 && i === filas.length - 1 ? "Resto" : "Monto"}
@@ -512,10 +538,95 @@ export function NuevaVenta({ modo, medios, config, rol, presupuesto }: PropsVent
   );
 }
 
+export interface ClienteSel {
+  id: number;
+  nombre: string;
+  saldo: string;
+  limite: string | null;
+}
+
+function SelectorCliente({ onElegir, onCerrar }: { onElegir: (c: ClienteSel | null) => void; onCerrar: () => void }) {
+  const [q, setQ] = useState("");
+  const [lista, setLista] = useState<{ id: number; nombre: string; documento: string | null; saldo: string; limite: string | null }[]>([]);
+  const [nuevo, setNuevo] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pendiente, empezar] = useTransition();
+  useEffect(() => {
+    if (!q.trim()) {
+      setLista([]);
+      return;
+    }
+    const t = setTimeout(async () => setLista(await buscarClientes(q)), 150);
+    return () => clearTimeout(t);
+  }, [q]);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCerrar();
+      }
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onCerrar]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Elegir cliente">
+      <div className="max-h-[90vh] w-full max-w-md overflow-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
+        <h2 className="mb-3 text-lg font-bold">Cliente</h2>
+        {!nuevo ? (
+          <>
+            <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Buscar por nombre o documento…" aria-label="Buscar cliente" className="w-full rounded-lg border border-slate-300 px-3 py-2.5" />
+            <ul className="mt-2 divide-y divide-slate-100">
+              {lista.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => onElegir({ id: c.id, nombre: c.nombre, saldo: c.saldo, limite: c.limite })} className="flex w-full items-center justify-between gap-2 px-2 py-2.5 text-left text-sm hover:bg-slate-50">
+                    <span className="truncate font-medium">{c.nombre}</span>
+                    {Number(c.saldo) > 0 && <span className="shrink-0 text-xs text-red-700">debe {formatoARS(c.saldo)}</span>}
+                  </button>
+                </li>
+              ))}
+              {q.trim() && lista.length === 0 && <li className="px-2 py-3 text-sm text-slate-500">No hay clientes con ese nombre.</li>}
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Boton type="button" variante="secundario" onClick={() => onElegir(null)}>Consumidor final</Boton>
+              <Boton type="button" variante="secundario" onClick={() => { setNuevo(true); setNombre(q); }}>+ Cliente nuevo</Boton>
+              <Boton type="button" variante="fantasma" onClick={onCerrar}>Cerrar</Boton>
+            </div>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus placeholder="Nombre o razón social" aria-label="Nombre del cliente nuevo" className="w-full rounded-lg border border-slate-300 px-3 py-2.5" />
+            <input value={telefono} onChange={(e) => setTelefono(e.target.value)} placeholder="Teléfono (opcional)" className="w-full rounded-lg border border-slate-300 px-3 py-2.5" />
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+            <div className="flex gap-2">
+              <Boton
+                type="button"
+                disabled={pendiente}
+                onClick={() =>
+                  empezar(async () => {
+                    const r = await crearClienteRapido(nombre, telefono);
+                    if (r.ok) onElegir({ id: r.datos.id, nombre: r.datos.nombre, saldo: "0", limite: null });
+                    else setError(r.mensaje);
+                  })
+                }
+              >
+                {pendiente ? "Guardando…" : "Crear y elegir"}
+              </Boton>
+              <Boton type="button" variante="secundario" onClick={() => setNuevo(false)}>Volver</Boton>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Autorizacion({ valor, onChange }: { valor: { usuario: string; password: string }; onChange: (v: { usuario: string; password: string }) => void }) {
   return (
     <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
-      <p className="mb-2 font-medium text-amber-900">Descuento mayor al permitido: ingresá el usuario y la contraseña de un encargado o administrador.</p>
+      <p className="mb-2 font-medium text-amber-900">Hace falta la autorización: ingresá el usuario y la contraseña de un encargado o administrador.</p>
       <div className="grid grid-cols-2 gap-2">
         <input value={valor.usuario} onChange={(e) => onChange({ ...valor, usuario: e.target.value })} placeholder="Usuario" autoCapitalize="none" className="rounded border border-slate-300 px-2 py-1.5" />
         <input value={valor.password} onChange={(e) => onChange({ ...valor, password: e.target.value })} placeholder="Contraseña" type="password" className="rounded border border-slate-300 px-2 py-1.5" />

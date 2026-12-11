@@ -9,6 +9,7 @@ import { siguienteNumero } from "@/lib/numeracion";
 import { bloquearCajaAbierta, cajaAbiertaDe, registrarMovimientoCaja } from "@/lib/caja";
 import { calcularBase, calcularCobro, montoDescuento, porcentajeDescuento, type Descuento, type TipoMedio } from "@/lib/venta-calculo";
 import { hoyAR, rangoDiaAR, sumarDias } from "@/lib/fecha";
+import { bloquearCliente, movimientoCuentaCliente } from "@/lib/cuenta-corriente";
 
 type Tx = Prisma.TransactionClient;
 
@@ -34,7 +35,9 @@ export interface CrearVentaEntrada {
   observaciones?: string | null;
   /** Si se convierte un presupuesto, los ítems y precios salen del presupuesto guardado (se ignora `items`). */
   presupuestoId?: number | null;
-  /** Encargado o administrador que autorizó un descuento mayor al límite (ya verificado). */
+  /** Cliente registrado (obligatorio si algún pago es a cuenta corriente). */
+  clienteId?: number | null;
+  /** Encargado o administrador que autorizó un descuento mayor al límite o superar el crédito (ya verificado). */
   autorizadoPorId?: number | null;
 }
 
@@ -159,8 +162,16 @@ export async function crearVenta(e: CrearVentaEntrada): Promise<ResultadoVenta> 
       for (const p of e.pagos) {
         const m = medioPorId.get(p.medioPagoId);
         if (!m || !m.activo) throw new ErrorNegocio("Uno de los medios de pago no está disponible.");
-        if (m.tipo === "CUENTA_CORRIENTE") throw new ErrorNegocio("La cuenta corriente todavía no está habilitada.");
       }
+      const aCuenta = e.pagos.some((p) => medioPorId.get(p.medioPagoId)!.tipo === "CUENTA_CORRIENTE");
+      if (aCuenta && e.pagos.filter((p) => medioPorId.get(p.medioPagoId)!.tipo === "CUENTA_CORRIENTE").length > 1) throw new ErrorNegocio("Usá una sola línea de cuenta corriente.");
+      let cliente: { id: number; nombre: string; limiteCredito: Decimal | null; activo: boolean } | null = null;
+      if (e.clienteId) {
+        cliente = await tx.cliente.findUnique({ where: { id: e.clienteId }, select: { id: true, nombre: true, limiteCredito: true, activo: true } });
+        if (!cliente || !cliente.activo) throw new ErrorNegocio("El cliente elegido no está disponible.");
+      }
+      // Regla 10: la venta a cuenta corriente necesita un cliente registrado.
+      if (aCuenta && !cliente) throw new ErrorNegocio("Para vender a cuenta corriente elegí un cliente registrado.");
       const cobro = calcularCobro(
         totales.totalBase,
         e.pagos.map((p) => {
@@ -171,10 +182,24 @@ export async function crearVenta(e: CrearVentaEntrada): Promise<ResultadoVenta> 
       );
       if (cobro.total.lte(0)) throw new ErrorNegocio("El total de la venta tiene que ser mayor a cero.");
 
+      // Límite de crédito: se bloquea al cliente para que dos ventas simultáneas no lo superen entre sí.
+      const cargoCuenta = cobro.pagos.filter((p) => p.tipo === "CUENTA_CORRIENTE").reduce((a, p) => a.plus(p.monto), D(0));
+      if (cliente && cargoCuenta.gt(0)) {
+        await bloquearCliente(tx, cliente.id);
+        const actual = await tx.cliente.findUniqueOrThrow({ where: { id: cliente.id }, select: { saldo: true } });
+        if (cliente.limiteCredito && actual.saldo.plus(cargoCuenta).gt(cliente.limiteCredito) && !e.autorizadoPorId) {
+          throw new ErrorNegocio(
+            `La venta supera el límite de crédito de ${cliente.nombre} (límite ${cliente.limiteCredito.toFixed(2)}, debe ${actual.saldo.toFixed(2)}). Hace falta la autorización de un encargado o administrador.`,
+            { autorizacion: "requerida" },
+          );
+        }
+      }
+
       const numero = await siguienteNumero(tx, "venta");
       const venta = await tx.venta.create({
         data: {
           numero,
+          clienteId: cliente?.id ?? null,
           usuarioId: e.usuarioId,
           cajaId: caja.id,
           subtotal: totales.subtotal,
@@ -226,10 +251,18 @@ export async function crearVenta(e: CrearVentaEntrada): Promise<ResultadoVenta> 
 
       // Caja: entra lo que se aplica a la venta; el vuelto no entra (regla 3).
       for (const p of cobro.pagos) {
+        if (p.tipo === "CUENTA_CORRIENTE") continue; // no entra plata: queda como deuda del cliente
         await registrarMovimientoCaja(tx, { cajaId: caja.id, tipo: "INGRESO", origen: "VENTA", medioPagoId: p.medioPagoId, monto: p.monto, usuarioId: e.usuarioId, ventaId: venta.id, descripcion: `Venta ${String(numero).padStart(8, "0")}` });
       }
 
-      if (e.autorizadoPorId) {
+      if (cliente && cargoCuenta.gt(0)) {
+        await movimientoCuentaCliente(tx, { clienteId: cliente.id, tipo: "CARGO", monto: cargoCuenta, usuarioId: e.usuarioId, ventaId: venta.id, descripcion: `Venta ${String(numero).padStart(8, "0")}` });
+        if (e.autorizadoPorId && cliente.limiteCredito) {
+          await registrarAuditoria({ usuarioId: e.autorizadoPorId, accion: "limite_credito_autorizado", entidad: "venta", entidadId: venta.id, nuevo: { clienteId: cliente.id, cargo: cargoCuenta.toFixed(2) } }, tx);
+        }
+      }
+
+      if (e.autorizadoPorId && (!totales.descuentoGeneral.isZero() || totales.lineas.some((l) => l.descuentoLinea.gt(0)))) {
         await registrarAuditoria({ usuarioId: e.autorizadoPorId, accion: "descuento_autorizado", entidad: "venta", entidadId: venta.id, nuevo: { vendedorId: e.usuarioId, descuento: totales.descuentoGeneral.toFixed(2) } }, tx);
       }
 
@@ -277,8 +310,12 @@ export async function anularVenta(args: { ventaId: number; usuarioId: number; mo
       if (resto.gt(0)) await moverStock(tx, { productoId: it.productoId, cantidad: resto, tipo: "ANULACION", usuarioId: args.usuarioId, motivo, referencia: `venta:${venta.id}` });
     }
     const disponible = await disponiblePorMedio(tx, venta.id);
+    const tiposMedio = new Map((await tx.medioPago.findMany({ where: { id: { in: [...disponible.keys()] } } })).map((m) => [m.id, m.tipo]));
     for (const [medioPagoId, monto] of disponible) {
-      if (monto.gt(0)) {
+      if (monto.gt(0) && tiposMedio.get(medioPagoId) === "CUENTA_CORRIENTE") {
+        // Lo que quedó a cuenta no pasó por la caja: se descuenta de la deuda del cliente.
+        if (venta.clienteId) await movimientoCuentaCliente(tx, { clienteId: venta.clienteId, tipo: "AJUSTE", monto: monto.neg(), usuarioId: args.usuarioId, ventaId: venta.id, descripcion: `Anulación venta ${String(venta.numero).padStart(8, "0")}` });
+      } else if (monto.gt(0)) {
         await registrarMovimientoCaja(tx, { cajaId: caja.id, tipo: "EGRESO", origen: "ANULACION_VENTA", medioPagoId, monto, usuarioId: args.usuarioId, ventaId: venta.id, descripcion: `Anulación venta ${String(venta.numero).padStart(8, "0")}` });
       }
     }
@@ -332,7 +369,10 @@ export async function devolverItems(args: {
       await tx.ventaItem.update({ where: { id: d.ventaItemId }, data: { cantidadDevuelta: { increment: d.cantidad }, montoDevuelto: { increment: d.monto } } });
       await moverStock(tx, { productoId: d.productoId, cantidad: d.cantidad, tipo: "DEVOLUCION", usuarioId: args.usuarioId, motivo, referencia: `venta:${venta.id}` });
     }
-    if (total.gt(0)) {
+    const medioDev = await tx.medioPago.findUniqueOrThrow({ where: { id: args.medioPagoId } });
+    if (total.gt(0) && medioDev.tipo === "CUENTA_CORRIENTE") {
+      if (venta.clienteId) await movimientoCuentaCliente(tx, { clienteId: venta.clienteId, tipo: "AJUSTE", monto: total.neg(), usuarioId: args.usuarioId, ventaId: venta.id, descripcion: `Devolución venta ${String(venta.numero).padStart(8, "0")}` });
+    } else if (total.gt(0)) {
       await registrarMovimientoCaja(tx, { cajaId: caja.id, tipo: "EGRESO", origen: "DEVOLUCION", medioPagoId: args.medioPagoId, monto: total, usuarioId: args.usuarioId, ventaId: venta.id, devolucionId: dev.id, descripcion: `Devolución venta ${String(venta.numero).padStart(8, "0")}` });
     }
     await registrarAuditoria({ usuarioId: args.usuarioId, accion: "devolucion_venta", entidad: "venta", entidadId: venta.id, nuevo: { devolucionId: dev.id, total: total.toFixed(2), motivo } }, tx);

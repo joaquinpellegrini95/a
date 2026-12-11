@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Receipt, Settings, Store, UserCircle } from "lucide-react";
+import { FileText, Receipt, Settings, Store, Truck, UserCircle, Users } from "lucide-react";
 import { signOut } from "@/auth";
 import { requerirUsuario } from "@/lib/sesion";
 import { puede } from "@/lib/permisos";
@@ -12,6 +12,8 @@ export default async function PaginaMas() {
   const enlaces = [
     { href: "/ventas", texto: "Historial de ventas", Icono: Receipt },
     { href: "/presupuestos", texto: "Presupuestos", Icono: FileText },
+    { href: "/clientes", texto: "Clientes y cuenta corriente", Icono: Users },
+    ...(puede(u.rol, "cargarComprasAjustarStock") ? [{ href: "/compras", texto: "Compras", Icono: Truck }] : []),
     ...(puede(u.rol, "editarProductos") ? [{ href: "/proveedores", texto: "Proveedores", Icono: Store }] : []),
     ...(puede(u.rol, "gestionarUsuariosYConfiguracion") ? [{ href: "/configuracion", texto: "Configuración", Icono: Settings }] : []),
     { href: "/cuenta", texto: "Mi cuenta", Icono: UserCircle },

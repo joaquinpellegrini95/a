@@ -9,7 +9,7 @@ import { EncabezadoPagina, EnlaceBoton, Input, Insignia, Paginacion, Select, Tab
 
 export const metadata = { title: "Ventas" };
 const POR_PAGINA = 25;
-type Params = { desde?: string; hasta?: string; vendedor?: string; medio?: string; producto?: string; estado?: string; pagina?: string };
+type Params = { cliente?: string; desde?: string; hasta?: string; vendedor?: string; medio?: string; producto?: string; estado?: string; pagina?: string };
 
 export default async function PaginaVentas({ searchParams }: { searchParams: Promise<Params> }) {
   const u = await requerirUsuario();
@@ -24,25 +24,26 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const where: Prisma.VentaWhereInput = { creadoEn: { gte: rango.desde, lt: rango.hasta } };
   if (esVendedor) where.usuarioId = u.id;
   else if (sp.vendedor) where.usuarioId = Number(sp.vendedor) || -1;
+  if (sp.cliente?.trim()) where.cliente = { nombre: { contains: sp.cliente.trim(), mode: "insensitive" } };
   if (sp.medio) where.pagos = { some: { medioPagoId: Number(sp.medio) || -1 } };
   if (sp.producto?.trim()) where.items = { some: { OR: [{ descripcion: { contains: sp.producto.trim(), mode: "insensitive" } }, { codigo: { contains: sp.producto.trim(), mode: "insensitive" } }] } };
   if (sp.estado === "CONFIRMADA" || sp.estado === "ANULADA") where.estado = sp.estado;
 
   const [total, ventas, vendedores, medios, suma] = await Promise.all([
     db.venta.count({ where }),
-    db.venta.findMany({ where, orderBy: { creadoEn: "desc" }, skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA, include: { usuario: true, pagos: { include: { medioPago: true } } } }),
+    db.venta.findMany({ where, orderBy: { creadoEn: "desc" }, skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA, include: { usuario: true, cliente: true, pagos: { include: { medioPago: true } } } }),
     esVendedor ? Promise.resolve([]) : db.usuario.findMany({ orderBy: { nombre: "asc" } }),
     db.medioPago.findMany({ orderBy: [{ orden: "asc" }, { nombre: "asc" }] }),
     db.venta.aggregate({ where: { ...where, estado: "CONFIRMADA" }, _sum: { total: true }, _count: true }),
   ]);
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
-  const params = { desde: sp.desde, hasta: sp.hasta, vendedor: sp.vendedor, medio: sp.medio, producto: sp.producto, estado: sp.estado };
+  const params = { cliente: sp.cliente, desde: sp.desde, hasta: sp.hasta, vendedor: sp.vendedor, medio: sp.medio, producto: sp.producto, estado: sp.estado };
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <EncabezadoPagina titulo="Ventas" descripcion={esVendedor ? "Tus ventas." : undefined} acciones={<EnlaceBoton href="/ventas/nueva" variante="primario">Nueva venta</EnlaceBoton>} />
       <Tarjeta>
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" method="get">
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get">
           <label className="text-xs text-slate-600">Desde<Input type="date" name="desde" defaultValue={desde} /></label>
           <label className="text-xs text-slate-600">Hasta<Input type="date" name="hasta" defaultValue={hasta} /></label>
           {!esVendedor && (
@@ -53,6 +54,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
           <label className="text-xs text-slate-600">Medio de pago
             <Select name="medio" defaultValue={sp.medio ?? ""}><option value="">Todos</option>{medios.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</Select>
           </label>
+          <label className="text-xs text-slate-600">Cliente<Input name="cliente" defaultValue={sp.cliente ?? ""} placeholder="Nombre" /></label>
           <label className="text-xs text-slate-600">Producto<Input name="producto" defaultValue={sp.producto ?? ""} placeholder="Nombre o código" /></label>
           <label className="text-xs text-slate-600">Estado
             <Select name="estado" defaultValue={sp.estado ?? ""}><option value="">Todas</option><option value="CONFIRMADA">Confirmadas</option><option value="ANULADA">Anuladas</option></Select>
@@ -71,13 +73,14 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
           <p className="py-6 text-center text-sm text-slate-500">No hay ventas en este período.</p>
         ) : (
           <Tabla>
-            <thead><tr><Th>N°</Th><Th>Fecha</Th>{!esVendedor && <Th>Vendedor</Th>}<Th>Pago</Th><Th className="text-right">Total</Th><Th>Estado</Th></tr></thead>
+            <thead><tr><Th>N°</Th><Th>Fecha</Th>{!esVendedor && <Th>Vendedor</Th>}<Th>Cliente</Th><Th>Pago</Th><Th className="text-right">Total</Th><Th>Estado</Th></tr></thead>
             <tbody>
               {ventas.map((v) => (
                 <tr key={v.id}>
                   <Td><Link className="font-medium text-marca-700 hover:underline" href={`/ventas/${v.id}`}>{formatoNumeroInterno(v.numero)}</Link></Td>
                   <Td>{formatoFechaHora(v.creadoEn)}</Td>
                   {!esVendedor && <Td>{v.usuario.nombre}</Td>}
+                  <Td>{v.cliente?.nombre ?? "—"}</Td>
                   <Td>{v.pagos.map((p) => p.medioPago.nombre).join(" + ")}</Td>
                   <Td className="text-right font-medium">{formatoARS(v.total)}</Td>
                   <Td>{v.estado === "ANULADA" ? <Insignia tono="rojo">Anulada</Insignia> : <Insignia tono="verde">Confirmada</Insignia>}</Td>

@@ -13,7 +13,7 @@ export async function sembrarBase(db: PrismaClient) {
     { nombre: "Transferencia", tipo: "TRANSFERENCIA", recargoPorcentaje: 0, orden: 2, activo: true },
     { nombre: "Tarjeta (Posnet)", tipo: "DEBITO", recargoPorcentaje: 0, orden: 3, activo: true },
     { nombre: "Mercado Pago", tipo: "QR", recargoPorcentaje: 0, orden: 4, activo: true },
-    { nombre: "Cuenta corriente", tipo: "CUENTA_CORRIENTE", recargoPorcentaje: 0, orden: 5, activo: false }, // Etapa 3
+    { nombre: "Cuenta corriente", tipo: "CUENTA_CORRIENTE", recargoPorcentaje: 0, orden: 5, activo: true },
   ] as const;
   for (const m of medios) {
     await db.medioPago.upsert({ where: { nombre: m.nombre }, create: { ...m }, update: {} });

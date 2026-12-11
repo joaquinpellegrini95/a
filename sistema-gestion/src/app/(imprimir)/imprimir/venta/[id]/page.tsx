@@ -10,7 +10,7 @@ export const metadata = { title: "Comprobante de venta" };
 
 export default async function ImprimirVenta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ formato?: string }> }) {
   const u = await requerirUsuario();
-  const venta = await db.venta.findUnique({ where: { id: Number((await params).id) || -1 }, include: { items: { orderBy: { id: "asc" } }, pagos: { include: { medioPago: true } }, usuario: true } });
+  const venta = await db.venta.findUnique({ where: { id: Number((await params).id) || -1 }, include: { items: { orderBy: { id: "asc" } }, pagos: { include: { medioPago: true } }, usuario: true, cliente: true } });
   if (!venta || (u.rol === "VENDEDOR" && venta.usuarioId !== u.id)) notFound();
   const config = await db.configuracion.findUniqueOrThrow({ where: { id: 1 } });
   const ticket = (await searchParams).formato !== "a4";
@@ -29,6 +29,7 @@ export default async function ImprimirVenta({ params, searchParams }: { params: 
       <p className="font-bold">{venta.estado === "ANULADA" ? "VENTA ANULADA" : "Comprobante de venta"} N° {formatoNumeroInterno(venta.numero)}</p>
       <p>{formatoFechaHora(venta.creadoEn)}</p>
       <p>Atendió: {venta.usuario.nombre}</p>
+      {venta.cliente && <p>Cliente: {venta.cliente.nombre}</p>}
       <hr className="my-2 border-dashed border-black" />
       <table className="w-full">
         <thead>

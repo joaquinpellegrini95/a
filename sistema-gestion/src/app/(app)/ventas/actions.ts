@@ -21,6 +21,7 @@ const esquemaVenta = z.object({
   comprobante: z.object({ tipo: z.enum(["A", "B", "C", "TICKET"]).nullable().optional(), puntoVenta: z.string().max(10).nullable().optional(), numero: z.string().max(30).nullable().optional() }).optional(),
   observaciones: z.string().max(500).nullable().optional(),
   presupuestoId: z.number().int().nullable().optional(),
+  clienteId: z.number().int().nullable().optional(),
   autorizacion,
 });
 
@@ -43,7 +44,7 @@ export async function confirmarVenta(payload: unknown): Promise<Resultado<{ vent
     const u = await requerirPermiso("vender");
     const d = esquemaVenta.parse(payload);
     const autorizadoPorId = await verificarSupervisor(d.autorizacion);
-    const r = await crearVenta({ usuarioId: u.id, rol: u.rol, items: d.items, descuentoGeneral: d.descuentoGeneral, pagos: d.pagos, comprobante: d.comprobante, observaciones: d.observaciones, presupuestoId: d.presupuestoId, autorizadoPorId });
+    const r = await crearVenta({ usuarioId: u.id, rol: u.rol, items: d.items, descuentoGeneral: d.descuentoGeneral, pagos: d.pagos, comprobante: d.comprobante, observaciones: d.observaciones, presupuestoId: d.presupuestoId, clienteId: d.clienteId, autorizadoPorId });
     revalidatePath("/ventas");
     revalidatePath("/caja");
     revalidatePath("/productos");

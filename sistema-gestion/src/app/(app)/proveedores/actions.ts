@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requerirPermiso } from "@/lib/sesion";
-import { ErrorNegocio, marcado, protegido, texto, type EstadoForm } from "@/lib/acciones";
+import { ErrorNegocio, marcado, protegido, protegidoDatos, texto, type EstadoForm, type Resultado } from "@/lib/acciones";
+import { parsearNumero } from "@/lib/dinero";
+import { anularPagoProveedor, pagarProveedor } from "@/lib/pagos-cuenta";
 import { registrarAuditoria } from "@/lib/auditoria";
 
 const esquema = z.object({
@@ -52,4 +54,29 @@ export async function guardarProveedor(_prev: EstadoForm, fd: FormData): Promise
   });
   if (destino) redirect(destino);
   return r;
+}
+
+export async function pagarProveedorAccion(_prev: EstadoForm, fd: FormData): Promise<EstadoForm> {
+  return protegido(async () => {
+    const u = await requerirPermiso("cargarComprasAjustarStock");
+    const proveedorId = z.coerce.number().int().parse(texto(fd, "proveedorId"));
+    const medioPagoId = z.coerce.number().int().parse(texto(fd, "medioPagoId"));
+    const monto = parsearNumero(texto(fd, "monto"));
+    if (monto === null) throw new ErrorNegocio("Ingresá un monto válido.", { monto: "Monto inválido." });
+    await pagarProveedor({ proveedorId, medioPagoId, monto, usuarioId: u.id, observaciones: texto(fd, "observaciones") });
+    revalidatePath(`/proveedores/${proveedorId}`);
+    revalidatePath("/proveedores");
+    revalidatePath("/caja");
+    return { ok: true, mensaje: "Pago registrado." };
+  });
+}
+
+export async function anularPagoProveedorAccion(pagoId: number, motivo: string): Promise<Resultado<null>> {
+  return protegidoDatos(async () => {
+    const u = await requerirPermiso("cargarComprasAjustarStock");
+    await anularPagoProveedor({ pagoId, usuarioId: u.id, motivo });
+    revalidatePath("/proveedores");
+    revalidatePath("/caja");
+    return null;
+  });
 }

@@ -66,6 +66,8 @@ export default async function PaginaProductos({ searchParams }: { searchParams: 
         acciones={
           editar && (
             <>
+              <EnlaceBoton href="/productos/ajuste">Ajustar stock</EnlaceBoton>
+              <EnlaceBoton href="/productos/precios">Actualizar precios</EnlaceBoton>
               <EnlaceBoton href="/productos/categorias">Categorías y marcas</EnlaceBoton>
               <EnlaceBoton href="/productos/importar">Importar</EnlaceBoton>
               {verCostos && <a href="/api/productos/exportar?formato=xlsx" className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50">Exportar Excel</a>}

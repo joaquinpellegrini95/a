@@ -6,6 +6,7 @@ import { EncabezadoPagina, Insignia, Tarjeta } from "@/components/ui";
 import { formatoARS, formatoCantidad } from "@/lib/dinero";
 import { hoyAR, rangoDiaAR } from "@/lib/fecha";
 import { cajaAbiertaDe } from "@/lib/caja";
+import { listarDeudores, totalDeuda } from "@/lib/deudores";
 
 export const metadata = { title: "Inicio" };
 
@@ -18,6 +19,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     cajaAbiertaDe(u.id),
     db.venta.aggregate({ where: { estado: "CONFIRMADA", creadoEn: { gte: rango.desde, lt: rango.hasta }, ...(u.rol === "VENDEDOR" ? { usuarioId: u.id } : {}) }, _sum: { total: true }, _count: true }),
   ]);
+  const deudores = puede(u.rol, "editarProductos") ? await listarDeudores() : null;
   const [productos, bajoStock, usuarios] = await Promise.all([
     db.producto.count({ where: { activo: true } }),
     db.$queryRaw<{ id: number; codigo: string; nombre: string; stockActual: string; stockMinimo: string }[]>`
@@ -51,6 +53,12 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         <Tarjeta titulo="Vender">
           <Link href="/ventas/nueva" className="inline-block rounded-lg bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-marca-700">Nueva venta</Link>
         </Tarjeta>
+        {deudores && (
+          <Tarjeta titulo="Clientes que deben">
+            <p className="text-3xl font-bold">{formatoARS(totalDeuda(deudores))}</p>
+            <p className="text-sm text-slate-600">{deudores.length} {deudores.length === 1 ? "cliente" : "clientes"} · <Link href="/clientes/deudores" className="text-marca-700 hover:underline">ver deudores</Link></p>
+          </Tarjeta>
+        )}
         <Tarjeta titulo="Productos activos">
           <p className="text-3xl font-bold">{productos}</p>
           <Link href="/productos" className="text-sm text-marca-700 hover:underline">Ver productos</Link>

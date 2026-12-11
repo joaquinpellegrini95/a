@@ -50,6 +50,7 @@ export default async function FichaProducto({ params, searchParams }: { params: 
         acciones={
           <>
             <Link href="/productos" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50">← Volver</Link>
+            {puede(u.rol, "cargarComprasAjustarStock") && <Link href={`/productos/ajuste?producto=${p.id}`} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50">Ajustar stock</Link>}
             {editar && <BotonBaja id={p.id} activo={p.activo} />}
           </>
         }
